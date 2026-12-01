@@ -478,7 +478,8 @@ public class AnimationRender extends SwingWorker<Void, String>
         if (frame.getType() != BufferedImage.TYPE_INT_ARGB && frame.getType() != BufferedImage.TYPE_INT_RGB) {
             throw new IllegalArgumentException("BufferedImage must be INT_ARGB or INT_RGB");
         }
-        int[] framePixels = ((DataBufferInt) frame.getRaster().getDataBuffer()).getData();     
+        final int w = frame.getWidth(), h = frame.getHeight();
+        final int[] framePixels = frame.getRGB(0, 0, w, h, null, 0, w); // honours offset/stride
 
         int i = 0;
         Cursor<ARGBType> cursor = slice.cursor();

@@ -57,6 +57,7 @@ import bvvpg.source.converters.Clippable3D;
 import bvvpg.source.converters.GammaConverterSetup;
 import ij.IJ;
 import ij.plugin.LutLoader;
+import ij.process.LUT;
 
 public class PropertyRegistry
 {
@@ -571,21 +572,26 @@ public class PropertyRegistry
 		{
 	    	final Property<IndexColorModel> pLUTICM = new Property<IndexColorModel>() {
 			    @Override
-				public IndexColorModel get() { 
+				public IndexColorModel get() 
+			    { 
 			    	//cannot return null, since storing will be affected
 			    	//let's put a stub of ICM size null and consider it empty
-			    	final IndexColorModel icm = cs.getLutICM();
+			    	IndexColorModel icm = cs.getLutICM();
+			    	if(icm instanceof LUT)
+			    	{
+			    		icm = ((LUT)icm).getColorModel();
+			    	}
 			    	if(icm == null)
 			    	{
 			    		return new IndexColorModel(1, 1, new byte[] {0}, new byte[] {0}, new byte[] {0});
 			    	}
 			    	return icm;
-					}
+				}
 			    @Override
 			    public void set(final IndexColorModel v) { 
 			    	if (v != null)
 			    	{
-			    		if(v.getMapSize() !=1 )
+			    		if(v.getMapSize() != 1 )
 			    			cs.setLUT( v, Integer.toString( v.hashCode()));
 			    	}
 			    }
