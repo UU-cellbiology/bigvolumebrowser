@@ -756,13 +756,11 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		clipBoxes.setVisible( true );
 		volumeBoxes.setVisible( true);
 		
+		//creates new SelectedObject inside
 		bvbCards.setupListeners();
 
-		bvbCards.resetClipTransformPanels();
+		bvbCards.resetCardsPanels();
 	    bvbCards.installCards();
-
-		//sync GUI	
-		this.selectedObjects = new SelectedObjects(this);
 		
 		BVBSettings.bFocusOnSourcesOnLoad = focusStore;		
 

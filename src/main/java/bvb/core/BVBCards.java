@@ -51,7 +51,7 @@ public class BVBCards
 	
 	final public PanelAddSources panelAddSources;
 	
-	final public ShapesPropertiesPanel panelShapesProperties;
+	public ShapesPropertiesPanel panelShapesProperties;
 	
 	final public PanelData panelData;	
 	
@@ -61,7 +61,7 @@ public class BVBCards
 	
 	final public ViewPanel viewPanel;
 	
-	final public SourcesRenderPanel sourcesRenderPanel;
+	public SourcesRenderPanel sourcesRenderPanel;
 	
 	final public AnimationPanel animationPanel;
 	
@@ -133,11 +133,13 @@ public class BVBCards
 	    
 	}
 	
-	public void resetClipTransformPanels()
+	public void resetCardsPanels()
 	{
 		// probably it is possible just 
 		// to reset clip/transform setups, but for now we redo everything.
 		clipPanel = new ClipPanel(bvb);
 		transformPanel = new TransformPanel(bvb);
+	    sourcesRenderPanel = new SourcesRenderPanel(bvb.bvv.getBvvHandle().getConverterSetups(), bvb.selectedObjects);
+	    panelShapesProperties = new ShapesPropertiesPanel(bvb);
 	}
 }
