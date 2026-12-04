@@ -41,9 +41,10 @@ import bdv.viewer.SourceAndConverter;
 import mpicbg.spim.data.generic.AbstractSpimData;
 import bvb.core.BigVolumeBrowser;
 import bvvpg.vistools.BvvStackSource;
-import ome.zarr.fiji.bdv.OmeroDisplay;
+import ome.zarr.fiji.bdv.BdvOmeroDisplay;
 import ome.zarr.fiji.bdv.PyramidalBdv;
 import ome.zarr.fiji.read.OmeZarr;
+import ome.zarr.imglib2.PyramidContents;
 import ome.zarr.imglib2.metadata.Omero;
 import ome.zarr.zarrjava.ZarrJavaPyramidBackend;
 
@@ -92,29 +93,29 @@ public class OmeZarrBVB
 		// it has logged why, but the caller still has to hear that nothing was shown.
 		if ( added == null )
 			throw new IllegalStateException( "BigVolumeBrowser cannot display this dataset, see the log for the reason." );
-		applyChannelProperties( bvb, pyramidal.getPyramidContents().omero(), added.getB() );
+		applyChannelProperties( bvb, pyramidal.getPyramidContents(), added.getB() );
 	}
 
 	/**
 	 * Applies the OME-Zarr's OMERO display settings to the BVV sources.
 	 * <p>
 	 * Color, display range, per-channel visibility and the start timepoint are set
-	 * by {@link OmeroDisplay}, the same code the OME-Zarr plugin uses for
+	 * by {@link BdvOmeroDisplay}, the same code the OME-Zarr plugin uses for
 	 * BigDataViewer, so a dataset looks the same in both viewers. That works
 	 * because {@code BvvHandle} exposes the same BigDataViewer core types a
 	 * {@code BdvHandle} does — {@link bdv.viewer.ConverterSetups} and
 	 * {@link bdv.viewer.ViewerState} — even though the two handles are otherwise
 	 * unrelated.
 	 */
-	private static void applyChannelProperties( final BigVolumeBrowser bvb, final Omero omero,
+	private static void applyChannelProperties( final BigVolumeBrowser bvb, final PyramidContents< ? > contents,
 			final List< BvvStackSource< ? > > bvvSources )
 	{
 		final List< SourceAndConverter< ? > > viewerSources = new ArrayList<>();
 		for ( final BvvStackSource< ? > bvvSource : bvvSources )
 			viewerSources.addAll( bvvSource.getSources() );
-		final List< Omero.Channel > omeroChannels = OmeroDisplay.channels( omero, viewerSources.size() );
-		OmeroDisplay.setTimepoint( omero, bvb.bvvViewer.state() );
-		OmeroDisplay.apply( omeroChannels, viewerSources, bvb.bvvHandle.getConverterSetups(), bvb.bvvViewer.state() );
+		final List< Omero.Channel > omeroChannels = contents.omeroChannels();
+		BdvOmeroDisplay.setTimepoint( contents.omero(), bvb.bvvViewer.state() );
+		BdvOmeroDisplay.apply( omeroChannels, viewerSources, bvb.bvvHandle.getConverterSetups(), bvb.bvvViewer.state() );
 		setBrightnessSliders( omeroChannels, bvvSources );
 	}
 
