@@ -36,6 +36,7 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -87,6 +88,7 @@ import bvb.gui.data.DataTreeNode;
 import bvb.gui.overlays.AxesOverlayRenderer;
 import bvb.gui.overlays.MultiBoxOverlayRendererBVB;
 import bvb.io.LUTNameFIJI;
+import bvb.io.LiveN5ImgLoader;
 import bvb.io.LiveTiffStack;
 import bvb.io.RAIToSpimDataBvv;
 import bvb.io.SourcesToSpimDataBvv;
@@ -448,6 +450,29 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		return out;
 	}
 
+	/** live N5/Zarr datasets opened in this BVB **/
+	public final List< LiveN5ImgLoader > liveN5Loaders = new CopyOnWriteArrayList<>();
+	
+	/** ends live mode of all live N5/Zarr datasets: missing blocks are shown as empty from now on **/
+	public void stopLiveUpdates()
+	{
+		for(final LiveN5ImgLoader live : liveN5Loaders)
+			live.finish();
+		liveN5Loaders.clear();
+	}
+	
+	/** Adds an N5/Zarr/OME-NGFF dataset that is still being written (see LiveN5ImgLoader).
+	 * Starts retrying missing blocks every pollMillis. **/
+	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addLiveN5(final LiveN5ImgLoader live, final String name, final List<String> channelNames, final long pollMillis)
+	{
+		live.addArrivalListener( this::repaintBVV );
+		liveN5Loaders.add( live );
+		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out = 
+				addSpimData(live.getSpimData( channelNames ), new BVBSpimDataInfo(name, dataTreeModel.getIconZarr()));
+		live.start( pollMillis );
+		return out;
+	}
+	
 	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addSpimData(final AbstractSpimData<?> spimData, final BVBSpimDataInfo info)
 	{
 		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out = addSpimData(spimData);

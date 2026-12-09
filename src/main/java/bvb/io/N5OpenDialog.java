@@ -44,6 +44,7 @@ import org.janelia.saalfeldlab.n5.ui.DatasetSelectorDialog;
 import bvb.core.BVBSettings;
 import bvb.core.BigVolumeBrowser;
 import ij.Prefs;
+import ij.gui.GenericDialog;
 import ij.io.OpenDialog;
 
 public class N5OpenDialog extends N5ViewerCreator
@@ -52,6 +53,28 @@ public class N5OpenDialog extends N5ViewerCreator
 	
 	public void openBVB(final BigVolumeBrowser bvb) 
 	{
+		openBVB(bvb, false);
+	}
+	
+	/** live == true: the dataset is still being written (OME-NGFF only), see LiveN5ImgLoader **/
+	public void openBVB(final BigVolumeBrowser bvb, final boolean live) 
+	{
+		final long [] liveSettings = new long [] {1000, 0};
+		if(live)
+		{
+			final GenericDialog gd = new GenericDialog("Live OME-Zarr");
+			gd.addMessage( "Blocks that are not written yet appear once they are on disk." );
+			gd.addNumericField( "Check for new blocks every", Prefs.get( "BVB.liveN5PollMs", 1000 ), 0, 6, "ms" );
+			gd.addNumericField( "Stop after no new blocks for", Prefs.get( "BVB.liveN5IdleS", 0 ), 0, 6, "s (0 = never)" );
+			gd.showDialog();
+			if(gd.wasCanceled())
+				return;
+			liveSettings[0] = Math.max( 100, (long)gd.getNextNumber() );
+			final long idleS = Math.max( 0, (long)gd.getNextNumber() );
+			liveSettings[1] = idleS * 1000;
+			Prefs.set( "BVB.liveN5PollMs", liveSettings[0] );
+			Prefs.set( "BVB.liveN5IdleS", idleS );
+		}
 
 		final ExecutorService exec = Executors.newFixedThreadPool(ij.Prefs.getThreads());
 		OpenDialog.setDefaultDirectory( BVBSettings.lastDir  );
@@ -79,7 +102,10 @@ public class N5OpenDialog extends N5ViewerCreator
 				    BVBSettings.lastDir = folderPath.toAbsolutePath().toString();
 				    Prefs.set( "BVB.lastDir", BVBSettings.lastDir );
 				}
-				N5ViewerBVB.addN5ViewerSelectionToBVB( bvb, selection );
+				if(live)
+					N5ViewerBVB.addLiveN5ViewerSelectionToBVB( bvb, selection, liveSettings[0], liveSettings[1] );
+				else
+					N5ViewerBVB.addN5ViewerSelectionToBVB( bvb, selection );
 			}
 		 catch (final IOException e) {
 			 System.out.println("Got you!");

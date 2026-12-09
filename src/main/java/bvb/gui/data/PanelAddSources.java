@@ -46,6 +46,8 @@ import java.util.concurrent.Executors;
 
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
@@ -120,8 +122,16 @@ public class PanelAddSources extends JPanel
 		icon_path = this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "zarr-logo.png");
 	    tabIcon = new ImageIcon(icon_path);
 	    butZarr = new JButton(tabIcon);
-	    butZarr.setToolTipText("Load N5/Zarr/OME-NGFF");
-	    butZarr.addActionListener( (e) -> loadZarrDialog());	
+	    butZarr.setToolTipText("Load N5/Zarr/OME-NGFF (right-click: live OME-Zarr)");
+	    butZarr.addActionListener( (e) -> loadZarrDialog());
+	    final JPopupMenu zarrMenu = new JPopupMenu();
+	    final JMenuItem itemLive = new JMenuItem("Load live OME-Zarr (still being written)...");
+	    itemLive.addActionListener( (e) -> new N5OpenDialog().openBVB( bvb, true ) );
+	    zarrMenu.add( itemLive );
+	    final JMenuItem itemStopLive = new JMenuItem("Stop live updates (show missing blocks as empty)");
+	    itemStopLive.addActionListener( (e) -> bvb.stopLiveUpdates() );
+	    zarrMenu.add( itemStopLive );
+	    butZarr.setComponentPopupMenu( zarrMenu );	
 	    
 	    gbc.insets = new Insets(4, 3, 4, 3);
 
