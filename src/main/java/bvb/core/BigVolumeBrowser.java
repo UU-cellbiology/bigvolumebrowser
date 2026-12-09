@@ -87,6 +87,7 @@ import bvb.gui.data.DataTreeNode;
 import bvb.gui.overlays.AxesOverlayRenderer;
 import bvb.gui.overlays.MultiBoxOverlayRendererBVB;
 import bvb.io.LUTNameFIJI;
+import bvb.io.LiveTiffStack;
 import bvb.io.RAIToSpimDataBvv;
 import bvb.io.SourcesToSpimDataBvv;
 import bvb.io.SpimDataWrapper;
@@ -435,6 +436,18 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		return addSpimData(spimDataInfo.getA(), spimDataInfo.getB());
 	}
 	
+	/** Adds a z-stack that is still being written as a series of TIFF files.
+	 * Parts of the stack appear as their files are completed. Starts the folder watcher
+	 * (polling every pollMillis) if it was not started yet. **/
+	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addLiveTiffStack(final LiveTiffStack live, final String name, final long pollMillis)
+	{
+		live.addFileReadyListener( k -> repaintBVV() );
+		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out =
+				addSpimData(live.getSpimData( name ), new BVBSpimDataInfo(name, dataTreeModel.getIconDataDefault()));
+		live.start( pollMillis );
+		return out;
+	}
+
 	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addSpimData(final AbstractSpimData<?> spimData, final BVBSpimDataInfo info)
 	{
 		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out = addSpimData(spimData);
