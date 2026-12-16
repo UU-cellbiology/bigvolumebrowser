@@ -40,7 +40,7 @@ public class PLYHeader
 	/** stop reading after this many bytes if there is still no end_header **/
 	static final int MAX_HEADER_BYTES = 1 << 20;
 	
-	/** returns true if the PLY file has faces (element face N, N > 0),
+	/** returns true if the PLY file has faces (element face N, N more than 0),
 	 * i.e. it is a mesh. Returns false for point clouds / Gaussian splats 
 	 * (vertices only) and for files that cannot be read as PLY. **/
 	public static boolean hasFaces(final File file)

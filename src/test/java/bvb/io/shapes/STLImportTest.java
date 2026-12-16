@@ -137,7 +137,7 @@ public class STLImportTest
 	}
 
 	@Test
-	public void detection() throws IOException
+	public void detection()
 	{
 		final byte [] ascii = asciiCube().getBytes( StandardCharsets.US_ASCII );
 		final byte [] binary = binaryCube();
