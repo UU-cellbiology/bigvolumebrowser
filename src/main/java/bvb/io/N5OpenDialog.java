@@ -32,7 +32,6 @@ package bvb.io;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -165,18 +164,42 @@ public class N5OpenDialog extends N5ViewerCreator
 				else
 					N5ViewerBVB.addN5ViewerSelectionToBVB( bvb, selection );
 			}
-		 catch (final IOException e) {
-			 System.out.println("Got you!");
-			System.out.println(e.toString());
-		}
+			catch ( final Exception e )
+			{
+				reportOpenError( selection.n5.getURI().toString(), live, e );
+			}
 		});
 		}
-		catch(final Exception e)
+		catch ( final Exception e )
 		{
-			 System.out.println("Got you again!");
-			System.out.println(e.toString());
-			
+			reportOpenError( null, live, e );
 		}
 		//System.out.println( "done");
+	}
+
+	/**
+	 * Shows why a dataset could not be opened (also printed to the console with its stack trace).
+	 * Runs on the Swing thread, since this is called from the dataset dialog's loader threads.
+	 */
+	static void reportOpenError( final String location, final boolean live, final Throwable e )
+	{
+		e.printStackTrace();
+		Throwable root = e;
+		while ( root.getCause() != null && root.getCause() != root )
+			root = root.getCause();
+		final StringBuilder msg = new StringBuilder();
+		msg.append( "Could not open " ).append( live ? "live " : "" ).append( "OME-Zarr / N5" );
+		if ( location != null )
+			msg.append( ":\n" ).append( location );
+		msg.append( "\n\n" ).append( root.getClass().getSimpleName() );
+		if ( root.getMessage() != null )
+			msg.append( ": " ).append( root.getMessage() );
+		if ( live )
+			msg.append( "\n\nIn live mode the metadata (.zattrs / .zarray or zarr.json) must already be\n"
+					+ "on disk when the dataset is opened; the chunks may follow later.\n"
+					+ "Wait until the writer has created it and try again." );
+		final String text = msg.toString();
+		final String title = live ? "BVB: cannot open live OME-Zarr" : "BVB: cannot open OME-Zarr / N5";
+		javax.swing.SwingUtilities.invokeLater( () -> JOptionPane.showMessageDialog( null, text, title, JOptionPane.ERROR_MESSAGE ) );
 	}
 }
