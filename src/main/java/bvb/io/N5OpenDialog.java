@@ -66,7 +66,14 @@ public class N5OpenDialog extends N5ViewerCreator
 	}
 	
 	/** live == true: the dataset is still being written (OME-NGFF only), see LiveN5ImgLoader **/
-	public void openBVB(final BigVolumeBrowser bvb, final boolean live) 
+	public void openBVB(final BigVolumeBrowser bvb, final boolean live)
+	{
+		openBVB(bvb, live, "");
+	}
+
+	/** initialPath: container location (local path or URI) pre-filled in the dialog,
+	 *  empty string for none **/
+	public void openBVB(final BigVolumeBrowser bvb, final boolean live, final String initialPath)
 	{
 		final long [] liveSettings = new long [] {1000, 0};
 		if(live)
@@ -138,7 +145,7 @@ public class N5OpenDialog extends N5ViewerCreator
 		dialogBVB = new DatasetSelectorDialog(
 				new N5Importer.N5ViewerReaderFun(),
 				new N5Importer.N5BasePathFun(),
-				"",
+				initialPath == null ? "" : initialPath,
 				n5vGroupParsers,
 				n5vParsers);
 
