@@ -50,13 +50,15 @@ import net.imglib2.mesh.Mesh;
 import net.imglib2.mesh.Meshes;
 import net.imglib2.mesh.impl.nio.BufferMesh;
 import net.imglib2.mesh.io.ply.PLYMeshIO;
-import net.imglib2.mesh.io.stl.STLMeshIO;
 import net.imglib2.realtransform.AffineTransform3D;
 import net.imglib2.util.LinAlgHelpers;
 
 import org.apache.commons.io.FilenameUtils;
 
+import ij.IJ;
+
 import bvb.core.BVBSettings;
+import bvb.io.shapes.STLImport;
 import bvb.scene.AbstractClipTransformVis;
 import bvb.scene.VisMesh;
 import bvb.utils.Misc;
@@ -110,16 +112,18 @@ public class MeshShape extends AbstractClipTransformSingleShape implements Basic
 	
 	public static Mesh loadMeshFromFile(String sFilename)
 	{
-		String fileExt = FilenameUtils.getExtension( sFilename );
+		String fileExt = FilenameUtils.getExtension( sFilename ).toLowerCase();
 		Mesh mesh = null;
 		if(fileExt.equals( "stl" ))
 		{
 			try
 			{
-				mesh = STLMeshIO.open( sFilename );
+				//binary and ASCII STL
+				mesh = STLImport.open( sFilename );
 			}
 			catch ( IOException exc )
 			{
+				IJ.log( "Cannot load STL file " + sFilename + ": " + exc.getMessage() );
 				exc.printStackTrace();
 				return null;
 			}
@@ -137,7 +141,7 @@ public class MeshShape extends AbstractClipTransformSingleShape implements Basic
 				return null;
 			}
 		}
-		if(mesh != null)
+		if(mesh != null && mesh.vertices().size() > 0)
 		{
 			mesh = calculateNormalsDialog(mesh);
 		}
