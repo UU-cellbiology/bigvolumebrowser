@@ -63,6 +63,7 @@ public class LiveVolatileCachedCellImg< T extends NativeType< T >, A extends Dat
 		return liveLevelOrder( bestLevel, numLevels );
 	}
 
+	@SuppressWarnings( "deprecation" )
 	public LiveVolatileCachedCellImg( final CellGrid grid, final T type, final CacheHints cacheHints, final Get< Cell< A > > get )
 	{
 		super( grid, type, cacheHints, get );

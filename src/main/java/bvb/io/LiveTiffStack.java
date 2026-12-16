@@ -110,7 +110,7 @@ import mpicbg.spim.data.sequence.TimePoints;
  * </ul>
  * Never let a cell of a not-yet-ready file become VALID in the volatile cache:
  * once uploaded as a COMPLETE tile, BVV will not refill it. That is why the
- * non-volatile {@link #getImage} path uses a separate cache.
+ * non-volatile SetupLoader.getImage path uses a separate cache.
  */
 public class LiveTiffStack implements ViewerImgLoader, AutoCloseable
 {
@@ -149,7 +149,7 @@ public class LiveTiffStack implements ViewerImgLoader, AutoCloseable
 	@SuppressWarnings( "rawtypes" )
 	final CachedCellImg img;
 
-	/** for {@link #getImage}: separate cache, may hold zeros for files that were not ready **/
+	/** for SetupLoader.getImage: separate cache, may hold zeros for files that were not ready **/
 	@SuppressWarnings( "rawtypes" )
 	final CachedCellImg imgNonVolatile;
 
@@ -182,8 +182,12 @@ public class LiveTiffStack implements ViewerImgLoader, AutoCloseable
 	/**
 	 * @param fileForIndex
 	 *            0-based file index → file (e.g. {@code k -> new File(dir, String.format("tiff%03d.tif", k + 1))})
-	 * @param nx, ny, nz
-	 *            final dimensions of the whole stack
+	 * @param nx
+	 *  		  final stack size in X 
+	 * @param ny
+	 *  		  final stack size in Y
+	 * @param nz
+	 *  		  final stack size in Z 
 	 * @param planesPerFile
 	 *            z-planes per file (the last file may hold fewer)
 	 * @param bitDepth
@@ -434,7 +438,7 @@ public class LiveTiffStack implements ViewerImgLoader, AutoCloseable
 		{
 			final long planeBytes = nx * ny * last.getBytesPerPixel();
 			final long end = fi.length == 1
-					? last.getOffset() + ( long ) last.nImages * planeBytes + ( long ) ( last.nImages - 1 ) * ( long ) last.gapBetweenImages
+					? last.getOffset() + last.nImages * planeBytes + ( long ) ( last.nImages - 1 ) * ( long ) last.gapBetweenImages
 					: last.getOffset() + planeBytes;
 			if ( f.length() < end )
 				return WAITING;
