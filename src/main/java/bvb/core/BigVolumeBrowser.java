@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.swing.ImageIcon;
+import javax.swing.JComponent;
 import javax.swing.JOptionPane;
 import javax.swing.UIManager;
 
@@ -78,6 +79,7 @@ import bvb.gui.ColorTextOverlayAnimator;
 import bvb.gui.ColorTextOverlayAnimator.TextPosition;
 import bvb.gui.SelectLoadedSource;
 import bvb.gui.SelectedObjects;
+import bvb.gui.BVBFileDropHandler;
 import bvb.gui.BVVWindowState;
 import bvb.gui.ShapeSelectionState;
 import bvb.gui.VolumeBBoxes;
@@ -344,6 +346,14 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		bvvViewer.getDisplay().overlays().add( multiBoxOverlayBVB );
 		multiBoxOverlayBVB.setEnabled( BVBSettings.bShowMultiBox );
 		objectHashStorage.clear();
+		
+		//load files dragged from the OS onto the window (canvas and side panel)
+		final BVBFileDropHandler dropHandler = new BVBFileDropHandler(this);
+		bvvFrame.getRootPane().setTransferHandler( dropHandler );
+		if(bvvViewer.getDisplayComponent() instanceof JComponent)
+		{
+			((JComponent) bvvViewer.getDisplayComponent()).setTransferHandler( dropHandler );
+		}
 	}
 	
 	public void shutDownAll()
