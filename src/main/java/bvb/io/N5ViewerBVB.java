@@ -35,16 +35,20 @@ import java.util.Collections;
 import java.util.List;
 
 
+import net.imglib2.realtransform.AffineTransform3D;
 import net.imglib2.type.NativeType;
 import net.imglib2.type.numeric.NumericType;
 
 import org.janelia.saalfeldlab.n5.N5Reader;
+import org.janelia.saalfeldlab.n5.bdv.MultiscaleDatasets;
 import org.janelia.saalfeldlab.n5.bdv.N5Viewer;
 import org.janelia.saalfeldlab.n5.metadata.N5ViewerMultichannelMetadata;
 import org.janelia.saalfeldlab.n5.ui.DataSelection;
 import org.janelia.saalfeldlab.n5.universe.metadata.MultiscaleMetadata;
 import org.janelia.saalfeldlab.n5.universe.metadata.N5Metadata;
 import org.janelia.saalfeldlab.n5.universe.metadata.canonical.CanonicalMultichannelMetadata;
+import org.janelia.saalfeldlab.n5.universe.metadata.ome.ngff.OmeNgffMetadata;
+import org.janelia.saalfeldlab.n5.universe.metadata.ome.ngff.OmeNgffMultiScaleMetadata;
 
 import bdv.cache.SharedQueue;
 import bdv.tools.brightness.ConverterSetup;
@@ -115,6 +119,75 @@ public class N5ViewerBVB
 		bvb.addSourcesList( srcs, sBaseName, srcNames, bvb.dataTreeModel.getIconZarr() );		
 	}
 	
+	/**
+	 * Opens the selected OME-NGFF multiscale image(s) in live mode: blocks that are not written yet
+	 * appear once they are on disk. See {@link LiveN5ImgLoader}.
+	 *
+	 * @param pollMillis
+	 *            how often missing blocks are retried
+	 * @param idleFinishMillis
+	 *            end live mode after this long without new blocks (0 = never)
+	 */
+	public static List< LiveN5ImgLoader > addLiveN5ViewerSelectionToBVB( final BigVolumeBrowser bvb, final DataSelection dataSelection,
+			final long pollMillis, final long idleFinishMillis ) throws IOException
+	{
+		final List< LiveN5ImgLoader > out = new ArrayList<>();
+		for ( final N5Metadata meta : dataSelection.metadata )
+			out.add( addLiveN5MetadataToBVB( bvb, dataSelection.n5, meta, pollMillis, idleFinishMillis ) );
+		return out;
+	}
+
+	public static < T extends NumericType< T > & NativeType< T > > LiveN5ImgLoader addLiveN5MetadataToBVB( final BigVolumeBrowser bvb,
+			final N5Reader n5, final N5Metadata metadata, final long pollMillis, final long idleFinishMillis ) throws IOException
+	{
+		final OmeNgffMultiScaleMetadata ms;
+		final String[] paths;
+		final AffineTransform3D[] transforms;
+		if ( metadata instanceof OmeNgffMetadata )
+		{
+			final OmeNgffMetadata ngff = ( OmeNgffMetadata ) metadata;
+			ms = ngff.multiscales[ 0 ];
+			paths = ngff.getPaths();
+			transforms = ngff.spatialTransforms3d();
+		}
+		else if ( metadata instanceof OmeNgffMultiScaleMetadata )
+		{
+			ms = ( OmeNgffMultiScaleMetadata ) metadata;
+			paths = ms.getPaths();
+			transforms = ms.spatialTransforms3d();
+		}
+		else
+			throw new IOException( "Live mode needs an OME-NGFF multiscale image, got " + metadata.getClass().getSimpleName() + " at " + metadata.getPath() );
+
+		// same level order as N5Viewer uses for the sources
+		final String[] levelPaths = MultiscaleDatasets.sort( paths, transforms ).getPaths();
+		final String[] axisLabels = ms.getChildrenMetadata()[ 0 ].getAxisLabels();
+
+		// sources only for transforms, names and voxel size (no data is read here)
+		final SharedQueue sharedQueue = new SharedQueue( 1 );
+		final List< ConverterSetup > converterSetups = new ArrayList<>();
+		final List< SourceAndConverter< T > > sourcesAndConverters = new ArrayList<>();
+		N5Viewer.buildN5Sources( n5, new DataSelection( n5, Collections.singletonList( metadata ) ), sharedQueue,
+				converterSetups, sourcesAndConverters, BdvOptions.options() );
+		final List< Source< ? > > srcs = new ArrayList<>();
+		final List< String > srcNames = new ArrayList<>();
+		for ( final SourceAndConverter< T > sac : sourcesAndConverters )
+		{
+			srcs.add( sac.getSpimSource() );
+			srcNames.add( "channel " + srcs.size() );
+		}
+
+		final LiveN5ImgLoader loader = new LiveN5ImgLoader( n5, levelPaths, axisLabels, srcs );
+		loader.setIdleFinishMillis( idleFinishMillis );
+
+		String rootPath = metadata.getPath();
+		if ( !rootPath.equals( "" ) )
+			rootPath = "(" + rootPath + ")";
+		final String sBaseName = "live " + rootPath + getSourceStyleURI( n5.getURI() );
+		bvb.addLiveN5( loader, sBaseName, srcNames, pollMillis );
+		return loader;
+	}
+
 	public static String getSourceStyleURI(URI uri) {
         
 		

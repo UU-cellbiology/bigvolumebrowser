@@ -46,6 +46,8 @@ import java.util.concurrent.Executors;
 
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
@@ -120,8 +122,16 @@ public class PanelAddSources extends JPanel
 		icon_path = this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "zarr-logo.png");
 	    tabIcon = new ImageIcon(icon_path);
 	    butZarr = new JButton(tabIcon);
-	    butZarr.setToolTipText("Load N5/Zarr/OME-NGFF");
-	    butZarr.addActionListener( (e) -> loadZarrDialog());	
+	    butZarr.setToolTipText("Load N5/Zarr/OME-NGFF (right-click: live OME-Zarr)");
+	    butZarr.addActionListener( (e) -> loadZarrDialog());
+	    final JPopupMenu zarrMenu = new JPopupMenu();
+	    final JMenuItem itemLive = new JMenuItem("Load live OME-Zarr (still being written)...");
+	    itemLive.addActionListener( (e) -> new N5OpenDialog().openBVB( bvb, true ) );
+	    zarrMenu.add( itemLive );
+	    final JMenuItem itemStopLive = new JMenuItem("Stop live updates (show missing blocks as empty)");
+	    itemStopLive.addActionListener( (e) -> bvb.stopLiveUpdates() );
+	    zarrMenu.add( itemStopLive );
+	    butZarr.setComponentPopupMenu( zarrMenu );	
 	    
 	    gbc.insets = new Insets(4, 3, 4, 3);
 
@@ -156,18 +166,25 @@ public class PanelAddSources extends JPanel
         {
             BVBSettings.lastDir = chooser.getSelectedFile().getParent();
             Prefs.set( "BVB.lastDir",  BVBSettings.lastDir );
-            String sFilename = chooser.getSelectedFile().getPath();
-			final File f = new File(sFilename);
-			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + f.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
-			ExecutorService executor = Executors.newSingleThreadExecutor();
-			executor.submit(() -> {
-				final ValuePair< AbstractSpimData< ? >, BVBSpimDataInfo > spimDataInfo = 
-						bvb.spimDataWrapper.createSpimDataBDVorBF( sFilename, 0 );
-			    SwingUtilities.invokeLater(() -> {
-			    	bvb.addSpimData( spimDataInfo.getA(), spimDataInfo.getB() );
-			    });
-			});
+            loadBDVXML( chooser.getSelectedFile() );
         }
+	}
+	
+	/** loads BigDataViewer XML/HDF5 dataset, f is the XML file **/
+	public void loadBDVXML(final File f)
+	{
+		final String sFilename = f.getPath();
+		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + f.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		executor.submit(() -> {
+			final ValuePair< AbstractSpimData< ? >, BVBSpimDataInfo > spimDataInfo = 
+					bvb.spimDataWrapper.createSpimDataBDVorBF( sFilename, 0 );
+		    SwingUtilities.invokeLater(() -> {
+		    	bvb.addSpimData( spimDataInfo.getA(), spimDataInfo.getB() );
+		    });
+		});
+		//let the thread end after loading
+		executor.shutdown();
 	}
 	
 	public void loadBioFormatsDialog()
@@ -181,63 +198,55 @@ public class PanelAddSources extends JPanel
         {
             BVBSettings.lastDir = chooser.getSelectedFile().getParent();
             Prefs.set( "BVB.lastDir",  BVBSettings.lastDir );
-            String sPathFilenameIni = chooser.getSelectedFile().getPath();
-			final File f = new File(sPathFilenameIni);
-			String sFilename = f.getName();
-			final int [] nMode = new int [1];
-			nMode[0] = 1;
-			if(sFilename.endsWith( "xml" ) || sFilename.endsWith( "h5" ))
-			{
-				nMode[0] = showXMLsuspectedMessage();
-				if(nMode[0] == 0 && sFilename.endsWith( "h5" ))
-				{
-					sPathFilenameIni = sPathFilenameIni.substring( 0, sPathFilenameIni.length() - 2 );
-					sPathFilenameIni = sPathFilenameIni + "xml";
-					String sFilenameh5 = sFilename;
-					sFilename = sFilename.substring( 0, sFilename.length() - 2 );
-					sFilename = sFilename + "xml";
-					IJ.log( "Opening " + sFilename + " instead of " + sFilenameh5 + ".");
-				}
-					
-			}
-			String sPathFilename = sPathFilenameIni;
-			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + sFilename + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
-			ExecutorService executor = Executors.newSingleThreadExecutor();
-			executor.submit(() -> {
-				final ValuePair< AbstractSpimData< ? >, BVBSpimDataInfo > spimDataInfo = 
-						bvb.spimDataWrapper.createSpimDataBDVorBF( sPathFilename, nMode[0] );
-			    SwingUtilities.invokeLater(() -> 
-			    {
-			    	if(BVBSettings.bShowFileSizeDialog && nMode[0] == 1 )
-			    		{ fileSizeWarningDialog(spimDataInfo.getA()); }
-					//System.out.println(estimateSizeSingleTimeFrameInMB(spimDataInfo.getA()));
-			    	bvb.addSpimData( spimDataInfo.getA(), spimDataInfo.getB() );
-			    });
-			});
+            loadBioFormats( chooser.getSelectedFile() );
         }
+	}
+	
+	/** loads TIF or BioFormats readable file. 
+	 * For XML/HDF5 files asks whether to open them as BDV dataset. **/
+	public void loadBioFormats(final File f)
+	{
+		String sPathFilenameIni = f.getPath();
+		String sFilename = f.getName();
+		final int [] nMode = new int [1];
+		nMode[0] = 1;
+		if(sFilename.endsWith( "xml" ) || sFilename.endsWith( "h5" ))
+		{
+			nMode[0] = showXMLsuspectedMessage();
+			if(nMode[0] == 0 && sFilename.endsWith( "h5" ))
+			{
+				sPathFilenameIni = sPathFilenameIni.substring( 0, sPathFilenameIni.length() - 2 );
+				sPathFilenameIni = sPathFilenameIni + "xml";
+				String sFilenameh5 = sFilename;
+				sFilename = sFilename.substring( 0, sFilename.length() - 2 );
+				sFilename = sFilename + "xml";
+				IJ.log( "Opening " + sFilename + " instead of " + sFilenameh5 + ".");
+			}
+				
+		}
+		String sPathFilename = sPathFilenameIni;
+		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + sFilename + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		executor.submit(() -> {
+			final ValuePair< AbstractSpimData< ? >, BVBSpimDataInfo > spimDataInfo = 
+					bvb.spimDataWrapper.createSpimDataBDVorBF( sPathFilename, nMode[0] );
+		    SwingUtilities.invokeLater(() -> 
+		    {
+		    	if(BVBSettings.bShowFileSizeDialog && nMode[0] == 1 )
+		    		{ fileSizeWarningDialog(spimDataInfo.getA()); }
+				//System.out.println(estimateSizeSingleTimeFrameInMB(spimDataInfo.getA()));
+		    	bvb.addSpimData( spimDataInfo.getA(), spimDataInfo.getB() );
+		    });
+		});
+		//let the thread end after loading
+		executor.shutdown();
 	}
 	
 	public void loadZarrDialog()
 	{
-		String sBackEnd = "N5Reader";
-		if(!OpenInBVBCommand.omeZarrInstalled())
-		{
-			if( BVBSettings.bShowInformAboutOMEZarrJava)
-				showOmeZarrJavaInfo();			
-		}
-		else
-		{
-			if(BVBSettings.sOMEZarrBackend.equals( "Show dialog" )  )
-			{
-				sBackEnd = showOMEZarrBackendSelectionDialog();
-				if(sBackEnd == null)
-					return;
-			}
-			else
-			{
-				sBackEnd = BVBSettings.sOMEZarrBackend;
-			}
-		}
+		final String sBackEnd = resolveZarrBackend();
+		if(sBackEnd == null)
+			return;
 		
 		if(sBackEnd.equals( "N5Reader" ))
 		{
@@ -251,7 +260,53 @@ public class PanelAddSources extends JPanel
 		OmeZarrSelectionDialog dialogURI = new OmeZarrSelectionDialog ();
 		
 		dialogURI.show();
-		String location = dialogURI.finalURI;
+		openZarrJavaBackend( dialogURI.finalURI );
+	}
+	
+	/** opens N5/Zarr/OME-NGFF from a local path or URI using the backend from settings.
+	 * For N5Reader backend shows dataset selection dialog with the location pre-filled. **/
+	public void openZarr(final String location)
+	{
+		final String sBackEnd = resolveZarrBackend();
+		if(sBackEnd == null)
+			return;
+		
+		if(sBackEnd.equals( "N5Reader" ))
+		{
+			final N5OpenDialog dialog = new N5OpenDialog();
+			dialog.openBVB(bvb, false, location);
+			return;
+		}
+		openZarrJavaBackend( location );
+	}
+	
+	/** returns OME-Zarr backend name according to settings 
+	 * (or asks user), null if user cancelled **/
+	String resolveZarrBackend()
+	{
+		String sBackEnd = "N5Reader";
+		if(!OpenInBVBCommand.omeZarrInstalled())
+		{
+			if( BVBSettings.bShowInformAboutOMEZarrJava)
+				showOmeZarrJavaInfo();			
+		}
+		else
+		{
+			if(BVBSettings.sOMEZarrBackend.equals( "Show dialog" )  )
+			{
+				sBackEnd = showOMEZarrBackendSelectionDialog();
+			}
+			else
+			{
+				sBackEnd = BVBSettings.sOMEZarrBackend;
+			}
+		}
+		return sBackEnd;
+	}
+	
+	/** opens OME-Zarr via zarr-java backend, location is a local path or URI **/
+	void openZarrJavaBackend(final String location)
+	{
 		if(location == null  || location.isEmpty())
 		{
 			return;
@@ -401,6 +456,8 @@ public class PanelAddSources extends JPanel
 		    	bvb.addSpimData( spimDataInfo.getA(), spimDataInfo.getB() );
 		    });
 		});
+		//let the thread end after loading
+		executor.shutdown();
 	}
 	
 	int showXMLsuspectedMessage()
@@ -417,6 +474,9 @@ public class PanelAddSources extends JPanel
 	
 	void fileSizeWarningDialog(final AbstractSpimData< ? > spimData)
 	{
+		//loading failed, nothing to warn about
+		if(spimData == null)
+			return;
 		String sReason = "";
 		final int nDatasetSize = estimateSizeSingleTimeFrameInMB(spimData);
 		final String sDatasetSizeGB = Integer.toString((int)Math.round( nDatasetSize/1000. ));

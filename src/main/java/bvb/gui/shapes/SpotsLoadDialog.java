@@ -155,12 +155,7 @@ public class SpotsLoadDialog
 	        {
 	            BVBSettings.lastDir = chooser.getSelectedFile().getParent();
 	            Prefs.set( "BVB.lastDir",  BVBSettings.lastDir );
-	            fileSpots = chooser.getSelectedFile();
-	            
-	            jlFileName.setText( Misc.getSourceStyleName( fileSpots ));
-	            jlFileName.setCaretPosition( 0 );
-	            bParsedColumns = false;
-	            updateWindow();
+	            setFile( chooser.getSelectedFile() );
 	            //pLoadSpots.updateUI();
 	        }
 		});
@@ -342,6 +337,16 @@ public class SpotsLoadDialog
         }
         return pane;
     }
+	
+	/** sets the file to load (same as choosing it with "Select file.." button) **/
+	public void setFile(final File file)
+	{
+		fileSpots = file;
+		jlFileName.setText( Misc.getSourceStyleName( fileSpots ));
+		jlFileName.setCaretPosition( 0 );
+		bParsedColumns = false;
+		updateWindow();
+	}
 	
 	public void show()
 	{

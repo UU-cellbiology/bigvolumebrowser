@@ -58,7 +58,10 @@ import mpicbg.spim.data.generic.AbstractSpimData;
 
 public class SpimDataLoader
 {
-	public static AbstractSpimData< ? > loadHDF5(String xmlFileName) 
+	/** synchronized: XmlIoSpimData is not thread-safe, parsing several XMLs
+	 * at once (e.g. drag-and-drop of multiple files) returns corrupted
+	 * view setup attributes (null keys/values) **/
+	public static synchronized AbstractSpimData< ? > loadHDF5(String xmlFileName)
 	{
 		SpimData spimData;
 		try

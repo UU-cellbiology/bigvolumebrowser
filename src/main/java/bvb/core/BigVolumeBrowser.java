@@ -36,10 +36,12 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.swing.ImageIcon;
+import javax.swing.JComponent;
 import javax.swing.JOptionPane;
 import javax.swing.UIManager;
 
@@ -60,6 +62,7 @@ import mpicbg.spim.data.generic.base.Entity;
 import mpicbg.spim.data.generic.sequence.BasicViewSetup;
 import spimdata.util.Displaysettings;
 
+import ij.IJ;
 import ij.ImageJ;
 import ij.ImagePlus;
 import ij.plugin.PlugIn;
@@ -77,6 +80,7 @@ import bvb.gui.ColorTextOverlayAnimator;
 import bvb.gui.ColorTextOverlayAnimator.TextPosition;
 import bvb.gui.SelectLoadedSource;
 import bvb.gui.SelectedObjects;
+import bvb.gui.BVBFileDropHandler;
 import bvb.gui.BVVWindowState;
 import bvb.gui.ShapeSelectionState;
 import bvb.gui.VolumeBBoxes;
@@ -87,6 +91,8 @@ import bvb.gui.data.DataTreeNode;
 import bvb.gui.overlays.AxesOverlayRenderer;
 import bvb.gui.overlays.MultiBoxOverlayRendererBVB;
 import bvb.io.LUTNameFIJI;
+import bvb.io.LiveN5ImgLoader;
+import bvb.io.LiveTiffStack;
 import bvb.io.RAIToSpimDataBvv;
 import bvb.io.SourcesToSpimDataBvv;
 import bvb.io.SpimDataWrapper;
@@ -261,7 +267,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			
 			setInputLock( false );
 
-			bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "No data loaded", 5000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+			bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Drop files here...", 5000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
 
 			if(bShowBGShader)
 			{
@@ -341,6 +347,14 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		bvvViewer.getDisplay().overlays().add( multiBoxOverlayBVB );
 		multiBoxOverlayBVB.setEnabled( BVBSettings.bShowMultiBox );
 		objectHashStorage.clear();
+		
+		//load files dragged from the OS onto the window (canvas and side panel)
+		final BVBFileDropHandler dropHandler = new BVBFileDropHandler(this);
+		bvvFrame.getRootPane().setTransferHandler( dropHandler );
+		if(bvvViewer.getDisplayComponent() instanceof JComponent)
+		{
+			((JComponent) bvvViewer.getDisplayComponent()).setTransferHandler( dropHandler );
+		}
 	}
 	
 	public void shutDownAll()
@@ -435,6 +449,41 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		return addSpimData(spimDataInfo.getA(), spimDataInfo.getB());
 	}
 	
+	/** Adds a z-stack that is still being written as a series of TIFF files.
+	 * Parts of the stack appear as their files are completed. Starts the folder watcher
+	 * (polling every pollMillis) if it was not started yet. **/
+	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addLiveTiffStack(final LiveTiffStack live, final String name, final long pollMillis)
+	{
+		live.addFileReadyListener( k -> repaintBVV() );
+		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out =
+				addSpimData(live.getSpimData( name ), new BVBSpimDataInfo(name, dataTreeModel.getIconDataDefault()));
+		live.start( pollMillis );
+		return out;
+	}
+
+	/** live N5/Zarr datasets opened in this BVB **/
+	public final List< LiveN5ImgLoader > liveN5Loaders = new CopyOnWriteArrayList<>();
+	
+	/** ends live mode of all live N5/Zarr datasets: missing blocks are shown as empty from now on **/
+	public void stopLiveUpdates()
+	{
+		for(final LiveN5ImgLoader live : liveN5Loaders)
+			live.finish();
+		liveN5Loaders.clear();
+	}
+	
+	/** Adds an N5/Zarr/OME-NGFF dataset that is still being written (see LiveN5ImgLoader).
+	 * Starts retrying missing blocks every pollMillis. **/
+	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addLiveN5(final LiveN5ImgLoader live, final String name, final List<String> channelNames, final long pollMillis)
+	{
+		live.addArrivalListener( this::repaintBVV );
+		liveN5Loaders.add( live );
+		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out = 
+				addSpimData(live.getSpimData( channelNames ), new BVBSpimDataInfo(name, dataTreeModel.getIconZarr()));
+		live.start( pollMillis );
+		return out;
+	}
+	
 	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addSpimData(final AbstractSpimData<?> spimData, final BVBSpimDataInfo info)
 	{
 		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out = addSpimData(spimData);
@@ -475,7 +524,38 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		{
 			bvvViewer.state().setNumTimepoints( nPrevTPN );
 		}
-		//check for display settings stored in spimdata
+		//check for display settings stored in spimdata,
+		//a problem there should not leave the sources half-added
+		try
+		{
+			applyStoredDisplaySettings( spimData, bvvSources );
+		}
+		catch ( Exception e )
+		{
+			IJ.log( "BVB: could not apply display settings stored in the dataset (" + e.toString() + ")." );
+			e.printStackTrace();
+		}
+		
+		spimDataToBVVSourceList.put( spimData, bvvSources );
+		
+		for (BvvStackSource< ? > bvvSource : bvvSources) 
+		{
+			bvvSourceToSpimData.put( bvvSource, spimData );
+		}
+		bShowBGShader = false;
+		updateSceneRender();
+		
+		if( BVBSettings.bFocusOnSourcesOnLoad )
+		{
+			this.focusOnSources( bvvSources );			
+		}
+
+		return new ValuePair< >( spimData, bvvSources);
+	}
+
+	/** applies display range, color and LUT stored as view setup attributes **/
+	void applyStoredDisplaySettings(final AbstractSpimData<?> spimData, final List< BvvStackSource< ? > > bvvSources)
+	{
 		@SuppressWarnings( "unchecked" )
 		List<BasicViewSetup> views = ( List< BasicViewSetup > ) (spimData.getSequenceDescription().getViewSetupsOrdered());
 		int nSetup = 0;
@@ -484,6 +564,11 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			boolean bLutSet = false;
 			
 			Map< String, Entity > attr = view.getAttributes();
+			if(attr == null)
+			{
+				nSetup ++;
+				continue;
+			}
 			
 			for (Map.Entry<String, Entity> entry : attr.entrySet()) 				
 			{			
@@ -507,24 +592,8 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			}
 			nSetup ++;
 		}
-		
-		spimDataToBVVSourceList.put( spimData, bvvSources );
-		
-		for (BvvStackSource< ? > bvvSource : bvvSources) 
-		{
-			bvvSourceToSpimData.put( bvvSource, spimData );
-		}
-		bShowBGShader = false;
-		updateSceneRender();
-		
-		if( BVBSettings.bFocusOnSourcesOnLoad )
-		{
-			this.focusOnSources( bvvSources );			
-		}
-
-		return new ValuePair< >( spimData, bvvSources);
 	}
-
+	
 	/** nType 0 - BDV, nType 1 - BioFormats/TIF **/
 	ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> loadFromDiskBDVorBF(String sFilename, final int nType)
 	{		

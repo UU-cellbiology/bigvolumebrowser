@@ -50,6 +50,7 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker.StateValue;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
@@ -116,7 +117,16 @@ public class PanelAddShapes extends JPanel
 	
 	void loadSpotsDialog()
 	{
+		loadSpotsDialog(null);
+	}
+	
+	/** shows spots loading dialog, with the file preselected 
+	 * (if preselected is not null) **/
+	public void loadSpotsDialog(final File preselected)
+	{
 		SpotsLoadDialog dialSpots = new SpotsLoadDialog(bvb);
+		if(preselected != null)
+			dialSpots.setFile( preselected );
 		dialSpots.show();
 		
 		//get the values
@@ -137,7 +147,7 @@ public class PanelAddShapes extends JPanel
 		}
 	}
 	
-	void importLAS (final File filein)
+	public void importLAS (final File filein)
 	{
 		//show spots size dialog
 		JPanel pSpotsParams = new JPanel(new GridBagLayout());
@@ -162,6 +172,7 @@ public class PanelAddShapes extends JPanel
 		{
 			float fSpotSize = Float.parseFloat( nfSpotSize.getText() );
 			Prefs.set("BVB.spotSizeLAS", fSpotSize);
+			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + filein.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
 			LASImport importLAS = new LASImport();
 			importLAS.fPointSize = fSpotSize;
 			importLAS.filein = filein;
@@ -185,9 +196,11 @@ public class PanelAddShapes extends JPanel
 		}
 	}
 	
-	void importPLY (final File filein)
+	public void importPLY (final File filein)
 	{
 
+		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + filein.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		
 		PLYImport importPLY = new PLYImport();
 		
 		//TODO: ADD DIALOG FOR RADIUS MAPPING
@@ -367,47 +380,54 @@ public class PanelAddShapes extends JPanel
         {
             BVBSettings.lastDir = chooser.getSelectedFile().getParent();
             Prefs.set( "BVB.lastDir",  BVBSettings.lastDir );
-            String sFilename = chooser.getSelectedFile().getPath();
-            String extension = "";
-            int i = sFilename.lastIndexOf('.');
-            if (i > 0) {
-                extension = sFilename.substring(i+1);
-            }
-            switch (extension)
-            {
-            //if it is stl or ply
-            case "stl":
-            case "ply":
-                final MeshShape loadedMesh = new MeshShape(sFilename);
-                //weird way to check if loading went well, but let's keep it for now. 
-                if(loadedMesh.boundingBoxNotTransformed() != null)
-                {
-                	bvb.addShape( loadedMesh );
-                }
-            	break;
-            //Imaris wrl files
-            case "wrl":
-        		new Thread(() -> {
-            	loadWRLfile( sFilename );
-        		}).start();
-            	break;
-            //Gltf files
-            case "gltf":
-            case "glb":
-            	new Thread(() -> {
-            	loadGLTfile( sFilename );
-            	}).start();
-            	break;
-
-            default:
-            	IJ.log( "Unsupported mesh file format for ."+ extension + " files, aborted.");
-            
-            }
-
+            loadMeshFile( chooser.getSelectedFile() );
         }
 	}
 	
-	void loadGLTfile(String sFilename)
+	/** loads mesh file, format is determined by extension (stl, ply, wrl, gltf, glb) **/
+	public void loadMeshFile(final File file)
+	{
+		String sFilename = file.getPath();
+		String extension = "";
+		int i = sFilename.lastIndexOf('.');
+		if (i > 0) {
+			extension = sFilename.substring(i+1).toLowerCase();
+		}
+		switch (extension)
+		{
+		//if it is stl or ply
+		case "stl":
+		case "ply":
+			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+			new Thread(() -> {
+				final MeshShape loadedMesh = new MeshShape(sFilename);
+				//weird way to check if loading went well, but let's keep it for now. 
+				if(loadedMesh.boundingBoxNotTransformed() != null)
+				{
+					SwingUtilities.invokeLater( () -> bvb.addShape( loadedMesh ) );
+				}
+			}).start();
+			break;
+		//Imaris wrl files
+		case "wrl":
+			new Thread(() -> {
+				loadWRLfile( sFilename );
+			}).start();
+			break;
+		//Gltf files
+		case "gltf":
+		case "glb":
+			new Thread(() -> {
+				loadGLTfile( sFilename );
+			}).start();
+			break;
+
+		default:
+			IJ.log( "Unsupported mesh file format for ."+ extension + " files, aborted.");
+		}
+	}
+	
+	public void loadGLTfile(String sFilename)
 	{
 		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading meshes from glTF, please wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
 		GltfImporter gltfImporter = new GltfImporter();
@@ -468,7 +488,7 @@ public class PanelAddShapes extends JPanel
 		}
 	}
 	
-	void loadWRLfile(String sFilename)
+	public void loadWRLfile(String sFilename)
 	{
 		//loading dialog
 		
