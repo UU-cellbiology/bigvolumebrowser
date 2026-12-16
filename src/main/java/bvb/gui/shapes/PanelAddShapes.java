@@ -50,6 +50,7 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker.StateValue;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
@@ -171,6 +172,7 @@ public class PanelAddShapes extends JPanel
 		{
 			float fSpotSize = Float.parseFloat( nfSpotSize.getText() );
 			Prefs.set("BVB.spotSizeLAS", fSpotSize);
+			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + filein.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
 			LASImport importLAS = new LASImport();
 			importLAS.fPointSize = fSpotSize;
 			importLAS.filein = filein;
@@ -197,6 +199,8 @@ public class PanelAddShapes extends JPanel
 	public void importPLY (final File filein)
 	{
 
+		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + filein.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		
 		PLYImport importPLY = new PLYImport();
 		
 		//TODO: ADD DIALOG FOR RADIUS MAPPING
@@ -394,12 +398,15 @@ public class PanelAddShapes extends JPanel
 		//if it is stl or ply
 		case "stl":
 		case "ply":
-			final MeshShape loadedMesh = new MeshShape(sFilename);
-			//weird way to check if loading went well, but let's keep it for now. 
-			if(loadedMesh.boundingBoxNotTransformed() != null)
-			{
-				bvb.addShape( loadedMesh );
-			}
+			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+			new Thread(() -> {
+				final MeshShape loadedMesh = new MeshShape(sFilename);
+				//weird way to check if loading went well, but let's keep it for now. 
+				if(loadedMesh.boundingBoxNotTransformed() != null)
+				{
+					SwingUtilities.invokeLater( () -> bvb.addShape( loadedMesh ) );
+				}
+			}).start();
 			break;
 		//Imaris wrl files
 		case "wrl":
