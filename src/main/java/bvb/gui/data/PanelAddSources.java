@@ -183,6 +183,8 @@ public class PanelAddSources extends JPanel
 		    	bvb.addSpimData( spimDataInfo.getA(), spimDataInfo.getB() );
 		    });
 		});
+		//let the thread end after loading
+		executor.shutdown();
 	}
 	
 	public void loadBioFormatsDialog()
@@ -236,6 +238,8 @@ public class PanelAddSources extends JPanel
 		    	bvb.addSpimData( spimDataInfo.getA(), spimDataInfo.getB() );
 		    });
 		});
+		//let the thread end after loading
+		executor.shutdown();
 	}
 	
 	public void loadZarrDialog()
@@ -452,6 +456,8 @@ public class PanelAddSources extends JPanel
 		    	bvb.addSpimData( spimDataInfo.getA(), spimDataInfo.getB() );
 		    });
 		});
+		//let the thread end after loading
+		executor.shutdown();
 	}
 	
 	int showXMLsuspectedMessage()
@@ -468,6 +474,9 @@ public class PanelAddSources extends JPanel
 	
 	void fileSizeWarningDialog(final AbstractSpimData< ? > spimData)
 	{
+		//loading failed, nothing to warn about
+		if(spimData == null)
+			return;
 		String sReason = "";
 		final int nDatasetSize = estimateSizeSingleTimeFrameInMB(spimData);
 		final String sDatasetSizeGB = Integer.toString((int)Math.round( nDatasetSize/1000. ));

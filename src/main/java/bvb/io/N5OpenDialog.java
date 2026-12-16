@@ -37,8 +37,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -140,7 +141,10 @@ public class N5OpenDialog extends N5ViewerCreator
 //			Prefs.set( "BVB.liveN5IdleS", idleS );
 		}
 
-		final ExecutorService exec = Executors.newFixedThreadPool(ij.Prefs.getThreads());
+		final ThreadPoolExecutor exec = (ThreadPoolExecutor) Executors.newFixedThreadPool(ij.Prefs.getThreads());
+		//the dialog has no close callback, let idle threads end instead of leaking them
+		exec.setKeepAliveTime( 10, TimeUnit.SECONDS );
+		exec.allowCoreThreadTimeOut( true );
 		OpenDialog.setDefaultDirectory( BVBSettings.lastDir  );
 		dialogBVB = new DatasetSelectorDialog(
 				new N5Importer.N5ViewerReaderFun(),
