@@ -266,7 +266,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			
 			setInputLock( false );
 
-			bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "No data loaded", 5000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+			bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Drop files here...", 5000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
 
 			if(bShowBGShader)
 			{
