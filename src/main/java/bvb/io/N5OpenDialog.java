@@ -29,12 +29,21 @@
 package bvb.io;
 
 
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 
 import org.janelia.saalfeldlab.n5.bdv.N5ViewerCreator;
 import org.janelia.saalfeldlab.n5.bdv.N5ViewerTreeCellRenderer;
@@ -43,6 +52,7 @@ import org.janelia.saalfeldlab.n5.ui.DatasetSelectorDialog;
 
 import bvb.core.BVBSettings;
 import bvb.core.BigVolumeBrowser;
+import bvb.gui.NumberField;
 import ij.Prefs;
 import ij.gui.GenericDialog;
 import ij.io.OpenDialog;
@@ -62,18 +72,66 @@ public class N5OpenDialog extends N5ViewerCreator
 		final long [] liveSettings = new long [] {1000, 0};
 		if(live)
 		{
-			final GenericDialog gd = new GenericDialog("Live OME-Zarr");
-			gd.addMessage( "Blocks that are not written yet appear once they are on disk." );
-			gd.addNumericField( "Check for new blocks every", Prefs.get( "BVB.liveN5PollMs", 1000 ), 0, 6, "ms" );
-			gd.addNumericField( "Stop after no new blocks for", Prefs.get( "BVB.liveN5IdleS", 0 ), 0, 6, "s (0 = never)" );
-			gd.showDialog();
-			if(gd.wasCanceled())
+			final DecimalFormatSymbols symbols = new DecimalFormatSymbols();
+			symbols.setDecimalSeparator('.');
+			DecimalFormat df3 = new DecimalFormat ("#.#####", symbols);
+			final JPanel pOMEZarrLiveSettings = new JPanel(new GridBagLayout());
+			final NumberField nfLiveN5PollMs =  new NumberField(5);
+			final NumberField nfLiveN5IdleS =  new NumberField(5);
+			nfLiveN5PollMs.setLimits( 0.0, Double.MAX_VALUE );
+			nfLiveN5IdleS.setLimits( 0.0, Double.MAX_VALUE );
+			nfLiveN5PollMs.setText( df3.format( Prefs.get( "BVB.liveN5PollMs", 1000 )) );
+			nfLiveN5IdleS.setText( df3.format( Prefs.get( "BVB.liveN5IdleS", 0 )) );
+			GridBagConstraints gbc = new GridBagConstraints();
+			gbc.insets = new Insets(4, 0, 4, 0);
+			gbc.gridx = 0;
+			gbc.gridy = 0;
+			gbc.gridwidth = 3;
+			gbc.anchor = GridBagConstraints.WEST;
+			pOMEZarrLiveSettings.add( new JLabel("Disk blocks check parameters:"), gbc);
+			gbc.gridwidth = 1;
+			
+			gbc.gridy++;
+			gbc.gridx = 0;
+			pOMEZarrLiveSettings.add( new JLabel("Check for new blocks every "), gbc);
+			gbc.gridx++;
+			pOMEZarrLiveSettings.add(nfLiveN5PollMs, gbc);
+			gbc.gridx++;
+			pOMEZarrLiveSettings.add(new JLabel(" ms"), gbc);
+			
+			gbc.gridy++;
+			gbc.gridx = 0;
+			pOMEZarrLiveSettings.add( new JLabel("Stop after no new blocks for "), gbc);
+			gbc.gridx++;
+			pOMEZarrLiveSettings.add(nfLiveN5IdleS, gbc);
+			gbc.gridx++;
+			pOMEZarrLiveSettings.add(new JLabel(" s (0 = never)"), gbc);
+			
+			int reply = JOptionPane.showConfirmDialog(null, pOMEZarrLiveSettings, "OME-Zarr live view", 
+					JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+			if (reply == JOptionPane.OK_OPTION) 
+			{
+				liveSettings[0] = Math.max( 100, (long)Double.parseDouble( nfLiveN5PollMs.getText() ) );
+				final long idleS = Math.max( 0, (long)Double.parseDouble( nfLiveN5IdleS.getText() ) );
+				liveSettings[1] = idleS * 1000;
+				Prefs.set( "BVB.liveN5PollMs", liveSettings[0] );
+				Prefs.set( "BVB.liveN5IdleS", idleS );
+			}
+			else
 				return;
-			liveSettings[0] = Math.max( 100, (long)gd.getNextNumber() );
-			final long idleS = Math.max( 0, (long)gd.getNextNumber() );
-			liveSettings[1] = idleS * 1000;
-			Prefs.set( "BVB.liveN5PollMs", liveSettings[0] );
-			Prefs.set( "BVB.liveN5IdleS", idleS );
+			
+//			final GenericDialog gd = new GenericDialog("Live OME-Zarr");
+//			gd.addMessage( "Blocks that are not written yet appear once they are on disk." );
+//			gd.addNumericField( "Check for new blocks every", Prefs.get( "BVB.liveN5PollMs", 1000 ), 0, 6, "ms" );
+//			gd.addNumericField( "Stop after no new blocks for", Prefs.get( "BVB.liveN5IdleS", 0 ), 0, 6, "s (0 = never)" );
+//			gd.showDialog();
+//			if(gd.wasCanceled())
+//				return;
+//			liveSettings[0] = Math.max( 100, (long)gd.getNextNumber() );
+//			final long idleS = Math.max( 0, (long)gd.getNextNumber() );
+//			liveSettings[1] = idleS * 1000;
+//			Prefs.set( "BVB.liveN5PollMs", liveSettings[0] );
+//			Prefs.set( "BVB.liveN5IdleS", idleS );
 		}
 
 		final ExecutorService exec = Executors.newFixedThreadPool(ij.Prefs.getThreads());

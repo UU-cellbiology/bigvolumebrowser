@@ -252,7 +252,7 @@ public class LiveTiffStack implements ViewerImgLoader, AutoCloseable
 		vcache = new WeakRefVolatileCache<>( img.getCache(), queue, createInvalid );
 		final VolatileCachedCellImg.Get< Cell > gated = ( index, hints ) ->
 			( Cell ) vcache.unchecked().get( index, state.get( fileIndexOfCell( index ) ) == READY ? hints : DONTLOAD );
-		vimg = new VolatileCachedCellImg( grid, ( NativeType ) vtype, new CacheHints( LoadingStrategy.VOLATILE, 0, false ), gated );
+		vimg = new LiveVolatileCachedCellImg( grid, ( NativeType ) vtype, new CacheHints( LoadingStrategy.VOLATILE, 0, false ), gated );
 
 		setupLoader = new SetupLoader( type, vtype );
 

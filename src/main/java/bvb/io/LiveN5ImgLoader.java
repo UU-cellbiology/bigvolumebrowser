@@ -82,8 +82,10 @@ import bdv.cache.SharedQueue;
 import bdv.img.cache.CreateInvalidVolatileCell;
 import bdv.img.cache.VolatileCachedCellImg;
 import bdv.spimdata.SequenceDescriptionMinimal;
+import bdv.util.MipmapTransforms;
 import bdv.util.volatiles.VolatileTypeMatcher;
 import bdv.viewer.Source;
+import bdv.viewer.render.MipmapOrdering;
 import bvb.utils.Misc;
 import mpicbg.spim.data.generic.AbstractSpimData;
 import mpicbg.spim.data.generic.sequence.BasicViewSetup;
@@ -404,7 +406,7 @@ public class LiveN5ImgLoader implements ViewerImgLoader, AutoCloseable
 			final VolatileCachedCellImg.Get< Cell > gated = ( index, hints ) ->
 				( Cell ) vcache.unchecked().get( index, state.get( index ) == null ? hints : DONTLOAD );
 			final CacheHints hints = new CacheHints( LoadingStrategy.VOLATILE, numLevels - 1 - level, false );
-			vimg = new VolatileCachedCellImg( grid, ( NativeType ) vtype, hints, gated );
+			vimg = new LiveVolatileCachedCellImg( grid, ( NativeType ) vtype, hints, gated );
 		}
 
 		Cell load( final Long index )
@@ -623,8 +625,14 @@ public class LiveN5ImgLoader implements ViewerImgLoader, AutoCloseable
 		return new AbstractSpimData<>( dummy, seq, new ViewRegistrations( registrations ) );
 	}
 
+	/**
+	 * Setup loader. Also a {@link MipmapOrdering}, so that BigDataViewer uses the same level order
+	 * as BVV ({@link LiveVolatileCachedCellImg#liveLevelOrder}): best level, coarser ones, then finer
+	 * ones where nothing coarser is written yet. Finer levels are rendered but not prefetched
+	 * (they hold up to 8x more data per level).
+	 */
 	@SuppressWarnings( "rawtypes" )
-	public class SetupLoader extends AbstractViewerSetupImgLoader
+	public class SetupLoader extends AbstractViewerSetupImgLoader implements MipmapOrdering
 	{
 		final int channel;
 
@@ -658,6 +666,33 @@ public class LiveN5ImgLoader implements ViewerImgLoader, AutoCloseable
 				final double[] scale = Misc.getScale( ts );
 				mipmapResolutions[ s ] = new double[] { scale[ 0 ] / scale0[ 0 ], scale[ 1 ] / scale0[ 1 ], scale[ 2 ] / scale0[ 2 ] };
 			}
+		}
+
+		@Override
+		public MipmapHints getMipmapHints( final AffineTransform3D screenTransform, final int timepoint, final int previousTimepoint )
+		{
+			final int bestLevel = MipmapTransforms.getBestMipMapLevel( screenTransform, src, timepoint );
+			final int maxLevel = numLevels - 1;
+			final ArrayList< Level > levels = new ArrayList<>();
+			if ( timepoint != previousTimepoint )
+			{
+				// as DefaultMipmapOrdering: when moving in time, first two passes only (best and coarsest)
+				levels.add( level( bestLevel, 0, 1, bestLevel ) );
+				if ( maxLevel != bestLevel )
+					levels.add( level( maxLevel, 1, 0, bestLevel ) );
+				return new MipmapHints( levels, true );
+			}
+			final int[] order = LiveVolatileCachedCellImg.liveLevelOrder( bestLevel, numLevels );
+			for ( int i = 0; i < order.length; ++i )
+				levels.add( level( order[ i ], i, -i, bestLevel ) );
+			return new MipmapHints( levels, false );
+		}
+
+		/** finer than best: rendered if loaded, never prefetched */
+		private Level level( final int mipmapLevel, final int renderOrder, final int prefetchOrder, final int bestLevel )
+		{
+			final CacheHints prefetch = mipmapLevel < bestLevel ? new CacheHints( LoadingStrategy.DONTLOAD, 0, false ) : null;
+			return new Level( mipmapLevel, renderOrder, prefetchOrder, null, prefetch );
 		}
 
 		private long key( final int timepoint, final int level )
