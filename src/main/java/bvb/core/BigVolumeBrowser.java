@@ -62,6 +62,7 @@ import mpicbg.spim.data.generic.base.Entity;
 import mpicbg.spim.data.generic.sequence.BasicViewSetup;
 import spimdata.util.Displaysettings;
 
+import ij.IJ;
 import ij.ImageJ;
 import ij.ImagePlus;
 import ij.plugin.PlugIn;
@@ -523,7 +524,38 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		{
 			bvvViewer.state().setNumTimepoints( nPrevTPN );
 		}
-		//check for display settings stored in spimdata
+		//check for display settings stored in spimdata,
+		//a problem there should not leave the sources half-added
+		try
+		{
+			applyStoredDisplaySettings( spimData, bvvSources );
+		}
+		catch ( Exception e )
+		{
+			IJ.log( "BVB: could not apply display settings stored in the dataset (" + e.toString() + ")." );
+			e.printStackTrace();
+		}
+		
+		spimDataToBVVSourceList.put( spimData, bvvSources );
+		
+		for (BvvStackSource< ? > bvvSource : bvvSources) 
+		{
+			bvvSourceToSpimData.put( bvvSource, spimData );
+		}
+		bShowBGShader = false;
+		updateSceneRender();
+		
+		if( BVBSettings.bFocusOnSourcesOnLoad )
+		{
+			this.focusOnSources( bvvSources );			
+		}
+
+		return new ValuePair< >( spimData, bvvSources);
+	}
+
+	/** applies display range, color and LUT stored as view setup attributes **/
+	void applyStoredDisplaySettings(final AbstractSpimData<?> spimData, final List< BvvStackSource< ? > > bvvSources)
+	{
 		@SuppressWarnings( "unchecked" )
 		List<BasicViewSetup> views = ( List< BasicViewSetup > ) (spimData.getSequenceDescription().getViewSetupsOrdered());
 		int nSetup = 0;
@@ -532,6 +564,11 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			boolean bLutSet = false;
 			
 			Map< String, Entity > attr = view.getAttributes();
+			if(attr == null)
+			{
+				nSetup ++;
+				continue;
+			}
 			
 			for (Map.Entry<String, Entity> entry : attr.entrySet()) 				
 			{			
@@ -555,24 +592,8 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			}
 			nSetup ++;
 		}
-		
-		spimDataToBVVSourceList.put( spimData, bvvSources );
-		
-		for (BvvStackSource< ? > bvvSource : bvvSources) 
-		{
-			bvvSourceToSpimData.put( bvvSource, spimData );
-		}
-		bShowBGShader = false;
-		updateSceneRender();
-		
-		if( BVBSettings.bFocusOnSourcesOnLoad )
-		{
-			this.focusOnSources( bvvSources );			
-		}
-
-		return new ValuePair< >( spimData, bvvSources);
 	}
-
+	
 	/** nType 0 - BDV, nType 1 - BioFormats/TIF **/
 	ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> loadFromDiskBDVorBF(String sFilename, final int nType)
 	{		
