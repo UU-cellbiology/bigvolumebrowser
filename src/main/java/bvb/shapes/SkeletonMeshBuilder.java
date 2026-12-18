@@ -235,9 +235,17 @@ final class SkeletonMeshBuilder
 		/** centre lines instead of tubes **/
 		boolean bLines = false;
 		
+		/** draw a sphere at each node **/
+		boolean bNodes = false;
+		
+		/** node sphere radius = node radius times this **/
+		double nodeScale = 1.5;
+		
 		Params copy()
 		{
 			final Params p = new Params();
+			p.bNodes = bNodes;
+			p.nodeScale = nodeScale;
 			p.bLines = bLines;
 			p.nTubeSides = nTubeSides;
 			p.radiusScale = radiusScale;
@@ -268,6 +276,62 @@ final class SkeletonMeshBuilder
 	}
 	
 	private SkeletonMeshBuilder() {}
+	
+	/** node spheres: centres, diameters and colors (RGBA 0..1) or null **/
+	static final class Nodes
+	{
+		final float[] xyz;
+		final float[] diameters;
+		final float[] rgba;
+		
+		Nodes(final float[] xyz, final float[] diameters, final float[] rgba)
+		{
+			this.xyz = xyz;
+			this.diameters = diameters;
+			this.rgba = rgba;
+		}
+		
+		int size()
+		{
+			return diameters.length;
+		}
+	}
+	
+	/** 
+	 * One sphere per node of every branch, diameter = 2 * node radius * nodeScale.
+	 * @param bColors use node colors (if the data has them), otherwise rgba is null
+	 */
+	static Nodes buildNodes(final SkeletonData data, final Params params, final boolean bColors)
+	{
+		final double defaultR = Double.isNaN( params.defaultRadius ) || params.defaultRadius <= 0 
+				? autoRadius( data, params.bUseRadii ) : params.defaultRadius;
+		final int n = data.numNodes();
+		final float[] xyz = new float[n * 3];
+		final float[] diam = new float[n];
+		final boolean bRGBA = bColors && data.hasColors();
+		final float[] rgba = bRGBA ? new float[n * 4] : null;
+		int k = 0;
+		for(final Branch br : data.branches())
+		{
+			for(int i = 0; i < br.size(); i++)
+			{
+				xyz[k * 3] = (float) br.x( i );
+				xyz[k * 3 + 1] = (float) br.y( i );
+				xyz[k * 3 + 2] = (float) br.z( i );
+				diam[k] = (float) ( 2.0 * nodeRadius( br, i, params, defaultR ) * params.nodeScale );
+				if(bRGBA)
+				{
+					final int argb = br.argb( i, params.defaultARGB );
+					rgba[k * 4] = ( ( argb >> 16 ) & 0xFF ) / 255f;
+					rgba[k * 4 + 1] = ( ( argb >> 8 ) & 0xFF ) / 255f;
+					rgba[k * 4 + 2] = ( argb & 0xFF ) / 255f;
+					rgba[k * 4 + 3] = ( ( argb >>> 24 ) & 0xFF ) / 255f;
+				}
+				k++;
+			}
+		}
+		return new Nodes( xyz, diam, rgba );
+	}
 	
 	static Geometry build(final SkeletonData data, final Params params)
 	{

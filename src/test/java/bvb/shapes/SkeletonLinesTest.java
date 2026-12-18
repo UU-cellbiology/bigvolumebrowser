@@ -156,6 +156,33 @@ public class SkeletonLinesTest
 	}
 	
 	@Test
+	public void testNodes()
+	{
+		final SkeletonData d = SkeletonRecolorTest.tree();
+		final Params p = new Params();
+		p.defaultRadius = 1.0;
+		p.nodeScale = 2.0;
+		final SkeletonMeshBuilder.Nodes nodes = SkeletonMeshBuilder.buildNodes( d, p, true );
+		//every node of every branch, duplicates included
+		assertEquals( d.numNodes(), nodes.size() );
+		assertEquals( d.numNodes() * 3, nodes.xyz.length );
+		//soma radius 2 -> diameter 2 * 2 * 2; branch 2 has no radii -> default 1
+		assertEquals( 8f, nodes.diameters[0], 1e-6f );
+		assertEquals( 4f, nodes.diameters[1], 1e-6f );
+		//branch 2 is red, the soma has no color -> default white
+		assertArrayEquals( new float[] {1f, 1f, 1f, 1f}, java.util.Arrays.copyOfRange( nodes.rgba, 0, 4 ), 0f );
+		assertArrayEquals( new float[] {1f, 0f, 0f, 1f}, java.util.Arrays.copyOfRange( nodes.rgba, 4, 8 ), 0f );
+		//no colors wanted
+		assertNull( SkeletonMeshBuilder.buildNodes( d, p, false ).rgba );
+		
+		final SkeletonShape shape = new SkeletonShape( d );
+		shape.setShowNodes( true );
+		shape.setNodeScale( 3.0 );
+		assertTrue( shape.isNodesShown() );
+		assertEquals( 3.0, shape.getNodeScale(), 0.0 );
+	}
+	
+	@Test
 	public void testBuildTime()
 	{
 		//10k branches of 20 nodes

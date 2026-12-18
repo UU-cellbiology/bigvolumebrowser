@@ -151,6 +151,8 @@ public class PropertyRegistry
 				properties.add( "skel_useNodeColors" );
 				properties.add( "skel_renderMode" );
 				properties.add( "skel_lineWidth" );
+				properties.add( "skel_showNodes" );
+				properties.add( "skel_nodeScale" );
 			}
 			if(obj instanceof BasicSpots)
 			{
@@ -740,6 +742,32 @@ public class PropertyRegistry
 			final PropertyBinding<Float> binding = new PropertyBinding<>();
 			binding.property = p;
 			binding.interpolator = Interpolator.floatLerp;
+			return ( PropertyBinding< T > ) binding;
+		}
+		if (propertyName.equals( "skel_showNodes" ))
+		{
+			final Property<Boolean> p = new Property<Boolean>() {
+			    @Override
+				public Boolean get() { return skeleton.isNodesShown(); }
+			    @Override
+				public void set(Boolean v) { skeleton.setShowNodes( v ); }
+			};
+			final PropertyBinding<Boolean> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = Interpolator.booleanStep;
+			return ( PropertyBinding< T > ) binding;
+		}
+		if (propertyName.equals( "skel_nodeScale" ))
+		{
+			final Property<Double> p = new Property<Double>() {
+			    @Override
+				public Double get() { return skeleton.getNodeScale(); }
+			    @Override
+				public void set(Double v) { skeleton.setNodeScale( v ); }
+			};
+			final PropertyBinding<Double> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = Interpolator.doubleLerp;
 			return ( PropertyBinding< T > ) binding;
 		}
 		if (propertyName.equals( "skel_useNodeColors" ))

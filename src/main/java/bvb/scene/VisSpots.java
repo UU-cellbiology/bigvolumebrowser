@@ -285,6 +285,58 @@ public class VisSpots extends AbstractClipTransformVis
 		return colors != null;
 	}
 	
+	/** 
+	 * Sets all spots at once (the arrays are used, not copied). 
+	 * Which per-spot buffers exist is fixed at the first upload: call {@link #releaseGPU(GL3)} 
+	 * before this when sizes or colors appear or disappear.
+	 * @param xyz 3 floats per spot
+	 * @param diameters one per spot, or null to keep the fixed size (see {@link #setSize(float)})
+	 * @param rgba 4 floats (0..1) per spot, or null for the spot color
+	 */
+	public void setSpots(final float[] xyz, final float[] diameters, final float[] rgba)
+	{
+		if(xyz == null || xyz.length % 3 != 0)
+			throw new IllegalArgumentException("Spot coordinates must hold 3 floats per spot.");
+		final int n = xyz.length / 3;
+		if(diameters != null && diameters.length != n)
+			throw new IllegalArgumentException("Number of spots is not equal to number of sizes.");
+		if(rgba != null && rgba.length != n * 4)
+			throw new IllegalArgumentException("Number of spots is not equal to number of colors.");
+		final boolean bSizesBefore = fSpotSize < 0.0f;
+		final boolean bColorsBefore = colors != null;
+		vertices = xyz;
+		nSpotsN = n;
+		spotSizes = diameters;
+		if(diameters != null)
+		{
+			fSpotSize = -1.0f;
+		}
+		else if(fSpotSize < 0.0f)
+		{
+			fSpotSize = 1.0f;
+		}
+		property = null;
+		colors = rgba;
+		reInitColors = false;
+		if(bSizesBefore != (fSpotSize < 0.0f) || bColorsBefore != (colors != null))
+		{
+			requestShaderRebuild();
+		}
+		initialized = false;
+	}
+	
+	/** frees GPU buffers, rendering thread only **/
+	@Override
+	public void releaseGPU(final GL3 gl)
+	{
+		if(!bBuffersGenerated)
+			return;
+		gl.glDeleteBuffers( 5, new int[] {quadVbo, posVbo, sizeVbo, propertyVbo, colorsVbo}, 0 );
+		gl.glDeleteVertexArrays( 1, new int[] {vao}, 0 );
+		bBuffersGenerated = false;
+		initialized = false;
+	}
+	
 	public void setMapAlphaMode(int nMapAlphaMode_)
 	{
 		nMapAlphaMode = nMapAlphaMode_;
@@ -589,8 +641,10 @@ public class VisSpots extends AbstractClipTransformVis
 			gl.glBufferData( GL.GL_ARRAY_BUFFER, colors.length * Float.BYTES, FloatBuffer.wrap( colors ), GL.GL_STATIC_DRAW );
 			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, 0 );
 			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, colorsVbo );
-			gl.glVertexAttribPointer( 3, 4, GL_FLOAT, false, 4 * Float.BYTES, 0 );
-			gl.glEnableVertexAttribArray( 3 );
+			gl.glVertexAttribPointer( 4, 4, GL_FLOAT, false, 4 * Float.BYTES, 0 );
+			gl.glEnableVertexAttribArray( 4 );
+			gl.glVertexAttribDivisor( 4, 1 );
+			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, 0 );
 
 		}
 		gl.glBindVertexArray( 0 );

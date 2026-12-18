@@ -45,6 +45,7 @@ bvb.recolorSkeleton(h, Map<Integer,int[]> colors); // branch id -> ARGB (one or 
 SkeletonShape t = bvb.addTransientSkeleton(d3);  // on top, not listed, not saved; replace/recolor/remove as above
 h.setSkeletonRenderMode(SkeletonShape.RENDER_LINES); // centre lines (or RENDER_TUBES, default)
 h.setLineWidth(2f);                              // pixels, lines mode
+h.setShowNodes(true); h.setNodeScale(1.5);       // sphere at each node, 2 x radius x scale
 bvb.removeSkeleton(h);                           // also removeShape(s) for any shape
 bvb.addBVBListener(l);                           // Listener.bvbClosed() (default method), bvb.isClosed()
 ```
@@ -90,7 +91,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 |---|---|---|
 | 1. Centre lines (one buffer and one draw call per skeleton) | ✅ | `setSkeletonRenderMode(RENDER_LINES)`, `setLineWidth(px)` (`VisSkeletonLines`). One instance per segment, expanded on the GPU into a screen-facing quad with round antialiased ends and joins; one draw call per skeleton, and no tube mesh is built. Node colours, the colour-only recolour, clipping, the shape transform, transparency (OIT) and timepoints work. Both settings are saved in scenes and can be keyframed. 10k branches / 200k nodes: about 30–40 ms to build and 6.4 MB, against about 140–230 ms and 143 MB for tubes. No GUI switch yet (comes with the properties panel). |
 | 2. Tubes with per-node radius (rotation-minimising frames), spheres at junctions and tips, VisMesh shading modes | ✅ | `SkeletonMeshBuilder`. One mesh per skeleton. Tube sides, radius scale, use radii and default radius are settable. |
-| 3. Nodes as `VisSpots` | ⬜ | |
+| 3. Nodes as `VisSpots` | ✅ | `setShowNodes(true)`, `setNodeScale(k)`: a shaded sphere (with sphere depth) at every node, diameter = 2 × node radius × k (default 1.5, so they show outside the tubes). In tubes and lines mode. Node colours or the shape colour; follows `recolorSkeleton`, opacity, clipping, transform and timepoints. Changing node settings does not rebuild the tubes. Both settings are saved in scenes and can be keyframed. No colour-by-value yet (comes with item 4). Fixed in `VisSpots` along the way: GPU buffers were never freed (`releaseGPU` added, also for spots shapes), and changing colours after the first upload wrote them to the wrong attribute. |
 | 4. Colour by value (LUT, min/max, gamma) and a palette by SWC type | 🟡 | Per-vertex ARGB is supported in `VisMesh`. The type palette (`SkeletonData.typeColor`) is applied at import (SWC, and SNT paths without their own colour). No LUT, and no switching colour mode after loading. |
 | 5. Skeleton properties panel | ⬜ | The mesh panel works. With node colours, its colour picker only sets opacity. |
 | Clipping, shape transform, OIT, timepoints | ✅ | Come from `MeshShape` / `VisMesh` |

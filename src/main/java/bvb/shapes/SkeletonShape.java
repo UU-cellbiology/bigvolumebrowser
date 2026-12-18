@@ -28,6 +28,7 @@
  */
 package bvb.shapes;
 
+import java.awt.Color;
 import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.Map;
@@ -42,9 +43,12 @@ import net.imglib2.realtransform.AffineTransform3D;
 import org.joml.Matrix4fc;
 
 import bvb.scene.VisMesh;
+import bvb.scene.AbstractClipTransformVis;
 import bvb.scene.VisSkeletonLines;
+import bvb.scene.VisSpots;
 import bvb.shapes.SkeletonMeshBuilder.Colors;
 import bvb.shapes.SkeletonMeshBuilder.Geometry;
+import bvb.shapes.SkeletonMeshBuilder.Nodes;
 import bvb.shapes.SkeletonMeshBuilder.Params;
 
 /**
@@ -66,6 +70,18 @@ public class SkeletonShape extends MeshShape
 	
 	/** renders centre lines (lines mode), the mesh renderer does tubes **/
 	private final VisSkeletonLines linesRender = new VisSkeletonLines();
+	
+	/** renders node spheres, if shown **/
+	private final VisSpots nodesRender = new VisSpots( 1.0f, Color.WHITE, VisSpots.SHAPE_ROUND, VisSpots.RENDER_FILLED );
+	
+	/** no nodes (hidden), as a pending value **/
+	private static final Nodes NO_NODES = new Nodes( new float[0], new float[0], null );
+	
+	/** nodes built, not uploaded to GPU yet **/
+	private final AtomicReference<Nodes> pendingNodes = new AtomicReference<>();
+	
+	/** nodes are on the GPU side (rendering thread only) **/
+	private boolean bNodesApplied = false;
 	
 	private final Params params = new Params();
 	
@@ -102,6 +118,7 @@ public class SkeletonShape extends MeshShape
 	{
 		super( (Mesh) null );
 		visRender = new VisMesh();
+		nodesRender.setShade( VisSpots.SHADE_INDIVIDUAL );
 		setSkeletonData( data_ );
 	}
 	
@@ -143,7 +160,21 @@ public class SkeletonShape extends MeshShape
 		//colors computed for an older mesh are not valid anymore
 		pendingColors.set( null );
 		pendingGeometry.set( geom );
+		rebuildNodes();
 		defineTransparency();
+	}
+	
+	/** must hold params lock **/
+	private void rebuildNodes()
+	{
+		if(params.bNodes)
+		{
+			pendingNodes.set( SkeletonMeshBuilder.buildNodes( data, params, isNodeColorsWanted() ) );
+		}
+		else
+		{
+			pendingNodes.set( NO_NODES );
+		}
 	}
 	
 	/**
@@ -166,6 +197,10 @@ public class SkeletonShape extends MeshShape
 			}
 			bTransparentNodes = newColors.bTransparent;
 			pendingColors.set( new PendingColors( lastBuilt, newColors.rgba ) );
+			if(params.bNodes)
+			{
+				rebuildNodes();
+			}
 			defineTransparency();
 		}
 	}
@@ -212,6 +247,49 @@ public class SkeletonShape extends MeshShape
 	public float getLineWidth()
 	{
 		return linesRender.getLineWidth();
+	}
+	
+	/** draws a sphere at each node (diameter: see {@link #setNodeScale(double)}), with the node colors **/
+	public void setShowNodes(final boolean bShow)
+	{
+		synchronized(params)
+		{
+			if(params.bNodes == bShow)
+				return;
+			params.bNodes = bShow;
+			rebuildNodes();
+		}
+	}
+	
+	public boolean isNodesShown()
+	{
+		synchronized(params)
+		{
+			return params.bNodes;
+		}
+	}
+	
+	/** node sphere radius = node radius (after radius scale, see {@link #setRadiusScale(double)}) times this. Default 1.5. **/
+	public void setNodeScale(final double dScale)
+	{
+		synchronized(params)
+		{
+			if(params.nodeScale == dScale)
+				return;
+			params.nodeScale = dScale;
+			if(params.bNodes)
+			{
+				rebuildNodes();
+			}
+		}
+	}
+	
+	public double getNodeScale()
+	{
+		synchronized(params)
+		{
+			return params.nodeScale;
+		}
 	}
 	
 	/** number of sides of the tubes (3 or more), rebuilds the mesh **/
@@ -297,8 +375,17 @@ public class SkeletonShape extends MeshShape
 	/** whether node colors (if the data has them) are used instead of the shape color **/
 	public void setUseNodeColors(final boolean bUse)
 	{
-		((VisMesh)visRender).useVertexColors( bUse );
-		defineTransparency();
+		synchronized(params)
+		{
+			if(((VisMesh)visRender).getUseVertexColors() == bUse)
+				return;
+			((VisMesh)visRender).useVertexColors( bUse );
+			if(params.bNodes)
+			{
+				rebuildNodes();
+			}
+			defineTransparency();
+		}
 	}
 	
 	/** true if node colors are shown (the data has them and they are switched on) **/
@@ -377,27 +464,68 @@ public class SkeletonShape extends MeshShape
 			}
 			bAppliedColors = true;
 		}
+		//new nodes
+		final Nodes nodes = pendingNodes.getAndSet( null );
+		if(nodes != null)
+		{
+			//buffer layout depends on colors present, start anew
+			nodesRender.releaseGPU( gl );
+			if(nodes == NO_NODES || nodes.size() == 0)
+			{
+				bNodesApplied = false;
+				nodesRender.setSpots( new float[0], null, null );
+			}
+			else
+			{
+				nodesRender.setSpots( nodes.xyz, nodes.diameters, nodes.rgba );
+				bNodesApplied = true;
+			}
+		}
+		
 		if(appliedGeometry != null && appliedGeometry.lines != null)
 		{
-			if(bVisible && (nTimePoint < 0 || nTimePoint == nTimePoint_))
+			if(isShownAt( nTimePoint_ ))
 			{
-				//same clipping, transform and color as the mesh renderer
-				linesRender.setClipState( visMesh.getClipState() );
-				final FinalRealInterval clip = visMesh.getClipInterval();
-				if(clip != null)
-					linesRender.setClipInterval( clip );
-				final AffineTransform3D t = new AffineTransform3D();
-				visMesh.getClipTransform( t );
-				linesRender.setClipTransform( t );
-				visMesh.getTransform( t );
-				linesRender.setTransform( t );
+				syncState( linesRender );
 				linesRender.setColor( visMesh.getColor() );
 				linesRender.setUseColors( isNodeColorsWanted() );
 				linesRender.draw( gl, pvm, vm, screen_size, nTimePoint_, alphaType );
 			}
-			return;
 		}
-		super.draw( gl, pvm, vm, screen_size, nTimePoint_, alphaType );
+		else
+		{
+			super.draw( gl, pvm, vm, screen_size, nTimePoint_, alphaType );
+		}
+		
+		if(bNodesApplied && isShownAt( nTimePoint_ ))
+		{
+			syncState( nodesRender );
+			final Color c = visMesh.getColor();
+			nodesRender.setColor( c );
+			//per-node colors ignore the color alpha, so the shape opacity goes here
+			nodesRender.setExtraAlphaCoefficient( nodesRender.hasColors() ? c.getAlpha() / 255.0f : 1.0f );
+			nodesRender.draw( gl, pvm, vm, screen_size, nTimePoint_, alphaType );
+		}
+	}
+	
+	private boolean isShownAt(final int nTimePoint_)
+	{
+		return bVisible && (nTimePoint < 0 || nTimePoint == nTimePoint_);
+	}
+	
+	/** same clipping and transform as the mesh renderer **/
+	private void syncState(final AbstractClipTransformVis vis)
+	{
+		final VisMesh visMesh = (VisMesh)visRender;
+		vis.setClipState( visMesh.getClipState() );
+		final FinalRealInterval clip = visMesh.getClipInterval();
+		if(clip != null)
+			vis.setClipInterval( clip );
+		final AffineTransform3D t = new AffineTransform3D();
+		visMesh.getClipTransform( t );
+		vis.setClipTransform( t );
+		visMesh.getTransform( t );
+		vis.setTransform( t );
 	}
 	
 	@Override
@@ -405,6 +533,7 @@ public class SkeletonShape extends MeshShape
 	{
 		super.reload();
 		linesRender.reload();
+		nodesRender.reload();
 	}
 	
 	@Override
@@ -412,6 +541,7 @@ public class SkeletonShape extends MeshShape
 	{
 		super.releaseGPU( gl );
 		linesRender.releaseGPU( gl );
+		nodesRender.releaseGPU( gl );
 	}
 	
 	@Override
