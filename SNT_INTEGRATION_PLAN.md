@@ -43,6 +43,8 @@ List<SkeletonData> trees = d.splitTrees();       // one SkeletonData per connect
 bvb.replaceSkeleton(h, d2);
 bvb.recolorSkeleton(h, Map<Integer,int[]> colors); // branch id -> ARGB (one or per node, null = shape colour); no mesh rebuild
 SkeletonShape t = bvb.addTransientSkeleton(d3);  // on top, not listed, not saved; replace/recolor/remove as above
+h.setSkeletonRenderMode(SkeletonShape.RENDER_LINES); // centre lines (or RENDER_TUBES, default)
+h.setLineWidth(2f);                              // pixels, lines mode
 bvb.removeSkeleton(h);                           // also removeShape(s) for any shape
 bvb.addBVBListener(l);                           // Listener.bvbClosed() (default method), bvb.isClosed()
 ```
@@ -86,7 +88,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 
 | Item | Status | Notes |
 |---|---|---|
-| 1. Centre lines (one buffer and one draw call per skeleton) | ⬜ | |
+| 1. Centre lines (one buffer and one draw call per skeleton) | ✅ | `setSkeletonRenderMode(RENDER_LINES)`, `setLineWidth(px)` (`VisSkeletonLines`). One instance per segment, expanded on the GPU into a screen-facing quad with round antialiased ends and joins; one draw call per skeleton, and no tube mesh is built. Node colours, the colour-only recolour, clipping, the shape transform, transparency (OIT) and timepoints work. Both settings are saved in scenes and can be keyframed. 10k branches / 200k nodes: about 30–40 ms to build and 6.4 MB, against about 140–230 ms and 143 MB for tubes. No GUI switch yet (comes with the properties panel). |
 | 2. Tubes with per-node radius (rotation-minimising frames), spheres at junctions and tips, VisMesh shading modes | ✅ | `SkeletonMeshBuilder`. One mesh per skeleton. Tube sides, radius scale, use radii and default radius are settable. |
 | 3. Nodes as `VisSpots` | ⬜ | |
 | 4. Colour by value (LUT, min/max, gamma) and a palette by SWC type | 🟡 | Per-vertex ARGB is supported in `VisMesh`. The type palette (`SkeletonData.typeColor`) is applied at import (SWC, and SNT paths without their own colour). No LUT, and no switching colour mode after loading. |
@@ -142,7 +144,7 @@ Phase 1 is complete: SWC, SNT `.traces` and BigTrace import, the Import traces b
 1. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Then measure tube performance on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
 2. ~~Transient skeleton and colour-only fast path~~ (done). Next in Phase 3: per-branch edits without a full rebuild, `setBranchVisible` and `setHighlighted`.
 3. **Skeleton properties panel and colour by type or value** (Phase 2.4–2.5), plus a skeleton icon in the data tree.
-4. **Centre-line mode** (Phase 2.1) for very large scenes.
+4. ~~Centre-line mode~~ (done, Phase 2.1). It needs a switch in the GUI (with the properties panel, item 3).
 5. Then picking (Phase 4) and `BVBHost` (Phase 3), which SNT's interactive tracing depends on.
 6. When Tiago is ready to try it: push the branch, or he installs it locally (`mvn install`), to start the SNT side (Phase 5).
 

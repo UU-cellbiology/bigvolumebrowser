@@ -110,6 +110,8 @@ public class SkeletonPropertiesTest
 		assertTrue( names.contains( "skel_defaultRadius" ) );
 		assertTrue( names.contains( "skel_tubeSides" ) );
 		assertTrue( names.contains( "skel_useNodeColors" ) );
+		assertTrue( names.contains( "skel_renderMode" ) );
+		assertTrue( names.contains( "skel_lineWidth" ) );
 		//mesh properties still there
 		assertTrue( names.contains( "mesh_color" ) );
 		assertTrue( names.contains( "mesh_surfaceRenderType" ) );
@@ -132,6 +134,8 @@ public class SkeletonPropertiesTest
 		a.setUseNodeColors( false );
 		a.setColor( new Color( 10, 20, 30, 200 ) );
 		a.setSurfaceRender( VisMesh.SURFACE_SHINY );
+		a.setSkeletonRenderMode( SkeletonShape.RENDER_LINES );
+		a.setLineWidth( 3.5f );
 		
 		copyThroughJSON( reg, storage.getBVBHashString( a ), storage.getBVBHashString( b ) );
 		
@@ -142,6 +146,8 @@ public class SkeletonPropertiesTest
 		assertFalse( b.isNodeColorsWanted() );
 		assertEquals( new Color( 10, 20, 30, 200 ), b.getColor() );
 		assertEquals( VisMesh.SURFACE_SHINY, b.getSurfaceRender() );
+		assertEquals( SkeletonShape.RENDER_LINES, b.getSkeletonRenderMode() );
+		assertEquals( 3.5f, b.getLineWidth(), 0f );
 		assertTrue( b.isTransparent() );
 	}
 	

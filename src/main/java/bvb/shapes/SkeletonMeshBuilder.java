@@ -49,9 +49,13 @@ final class SkeletonMeshBuilder
 	/** result of the build **/
 	static final class Geometry
 	{
+		/** tube mesh, or null for centre lines **/
 		final BufferMesh mesh;
 		
-		/** RGBA, 4 bytes per vertex, or null if the skeleton has no colors **/
+		/** centre lines: 6 floats (start and end xyz) per segment, or null for tubes **/
+		final float[] lines;
+		
+		/** RGBA, 4 bytes per mesh vertex (or per segment end), or null if the skeleton has no colors **/
 		final ByteBuffer colors;
 		
 		/** bounding box including radii **/
@@ -63,9 +67,10 @@ final class SkeletonMeshBuilder
 		/** which vertices belong to which branch node, to recolor without a rebuild **/
 		final ColorLayout layout;
 		
-		Geometry(final BufferMesh mesh, final ByteBuffer colors, final RealInterval bounds, final boolean bTransparentNodes, final ColorLayout layout)
+		Geometry(final BufferMesh mesh, final float[] lines, final ByteBuffer colors, final RealInterval bounds, final boolean bTransparentNodes, final ColorLayout layout)
 		{
 			this.mesh = mesh;
+			this.lines = lines;
 			this.colors = colors;
 			this.bounds = bounds;
 			this.bTransparentNodes = bTransparentNodes;
@@ -77,9 +82,13 @@ final class SkeletonMeshBuilder
 	 * Vertex order of a built mesh: for each run (branch) the tube rings, one per run node,
 	 * then a sphere at the first and at the last run node (a single-node run has one sphere).
 	 * Each run node points to the branch node that gives its color.
+	 * For centre lines: two vertices (segment start and end) per segment, 
+	 * one segment between consecutive run nodes (a single-node run has one zero-length segment).
 	 */
 	static final class ColorLayout
 	{
+		/** centre lines instead of tubes **/
+		final boolean bLines;
 		final int nSides;
 		final int nSphereVerts;
 		final int nVerts;
@@ -90,8 +99,9 @@ final class SkeletonMeshBuilder
 		/** branch node index of each run node **/
 		final int[] src;
 		
-		ColorLayout(final int nSides, final int nSphereVerts, final int nVerts, final List<Run> runs)
+		ColorLayout(final boolean bLines, final int nSides, final int nSphereVerts, final int nVerts, final List<Run> runs)
 		{
+			this.bLines = bLines;
 			this.nSides = nSides;
 			this.nSphereVerts = nSphereVerts;
 			this.nVerts = nVerts;
@@ -146,7 +156,22 @@ final class SkeletonMeshBuilder
 			if(br == null)
 				throw new IllegalArgumentException("Branch " + layout.runBranch[r] + " is missing, cannot recolor.");
 			final int cFirst = br.argb( layout.src[start], defaultARGB );
-			if(n == 1)
+			if(layout.bLines)
+			{
+				if(n == 1)
+				{
+					v = fill( out, v, 2, cFirst );
+				}
+				else
+				{
+					for(int i = 0; i < n - 1; i++)
+					{
+						v = fill( out, v, 1, br.argb( layout.src[start + i], defaultARGB ) );
+						v = fill( out, v, 1, br.argb( layout.src[start + i + 1], defaultARGB ) );
+					}
+				}
+			}
+			else if(n == 1)
 			{
 				v = fill( out, v, layout.nSphereVerts, cFirst );
 			}
@@ -207,9 +232,13 @@ final class SkeletonMeshBuilder
 		/** color of branches without colors, when other branches have them **/
 		int defaultARGB = 0xFFFFFFFF;
 		
+		/** centre lines instead of tubes **/
+		boolean bLines = false;
+		
 		Params copy()
 		{
 			final Params p = new Params();
+			p.bLines = bLines;
 			p.nTubeSides = nTubeSides;
 			p.radiusScale = radiusScale;
 			p.bUseRadii = bUseRadii;
@@ -241,6 +270,77 @@ final class SkeletonMeshBuilder
 	private SkeletonMeshBuilder() {}
 	
 	static Geometry build(final SkeletonData data, final Params params)
+	{
+		if(params.bLines)
+			return buildLines( data, params );
+		return buildTubes( data, params );
+	}
+	
+	/** 
+	 * Centre lines: one segment between consecutive nodes of each branch 
+	 * (the first one from the parent node), one zero-length segment for a single-node branch. 
+	 */
+	static Geometry buildLines(final SkeletonData data, final Params params)
+	{
+		final double defaultR = Double.isNaN( params.defaultRadius ) || params.defaultRadius <= 0 
+				? autoRadius( data, params.bUseRadii ) : params.defaultRadius;
+		final ArrayList<Run> runs = new ArrayList<>(data.numBranches());
+		long nSegs = 0;
+		for(final Branch br : data.branches())
+		{
+			final Run run = makeRun( data, br, params, defaultR );
+			runs.add( run );
+			nSegs += Math.max( 1, run.n - 1 );
+		}
+		if(nSegs * 6 > Integer.MAX_VALUE)
+		{
+			throw new IllegalArgumentException("Skeleton is too large (" + nSegs + " segments).");
+		}
+		final float[] lines = new float[(int)nSegs * 6];
+		final double[] min = new double[] {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE};
+		final double[] max = new double[] {-Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+		int k = 0;
+		for(final Run run : runs)
+		{
+			for(int i = 0; i < run.n; i++)
+			{
+				for(int d = 0; d < 3; d++)
+				{
+					min[d] = Math.min( min[d], run.p[i * 3 + d] );
+					max[d] = Math.max( max[d], run.p[i * 3 + d] );
+				}
+			}
+			if(run.n == 1)
+			{
+				for(int d = 0; d < 3; d++)
+				{
+					lines[k + d] = (float) run.p[d];
+					lines[k + 3 + d] = (float) run.p[d];
+				}
+				k += 6;
+			}
+			else
+			{
+				for(int i = 0; i < run.n - 1; i++)
+				{
+					for(int d = 0; d < 3; d++)
+					{
+						lines[k + d] = (float) run.p[i * 3 + d];
+						lines[k + 3 + d] = (float) run.p[( i + 1 ) * 3 + d];
+					}
+					k += 6;
+				}
+			}
+		}
+		final RealInterval bounds = nSegs > 0 
+				? new FinalRealInterval( min, max ) 
+				: new FinalRealInterval( new double[3], new double[3] );
+		final ColorLayout layout = new ColorLayout( true, 0, 0, (int)nSegs * 2, runs );
+		final Colors colors = fillColors( data, layout, params.defaultARGB );
+		return new Geometry(null, lines, colors == null ? null : colors.rgba, bounds, colors != null && colors.bTransparent, layout);
+	}
+	
+	static Geometry buildTubes(final SkeletonData data, final Params params)
 	{
 		final int nSides = Math.max( 3, params.nTubeSides );
 		final int nStacks = Math.max( 2, nSides / 2 );
@@ -304,9 +404,9 @@ final class SkeletonMeshBuilder
 		final RealInterval bounds = out.nV > 0 
 				? new FinalRealInterval( out.min, out.max ) 
 				: new FinalRealInterval( new double[3], new double[3] );
-		final ColorLayout layout = new ColorLayout( nSides, nSphereVerts, out.nV, runs );
+		final ColorLayout layout = new ColorLayout( false, nSides, nSphereVerts, out.nV, runs );
 		final Colors colors = fillColors( data, layout, params.defaultARGB );
-		return new Geometry(mesh, colors == null ? null : colors.rgba, bounds, colors != null && colors.bTransparent, layout);
+		return new Geometry(mesh, null, colors == null ? null : colors.rgba, bounds, colors != null && colors.bTransparent, layout);
 	}
 	
 	private static Run makeRun(final SkeletonData data, final Branch br, final Params params, final double defaultR)

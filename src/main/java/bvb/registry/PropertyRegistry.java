@@ -149,6 +149,8 @@ public class PropertyRegistry
 				properties.add( "skel_defaultRadius" );
 				properties.add( "skel_tubeSides" );
 				properties.add( "skel_useNodeColors" );
+				properties.add( "skel_renderMode" );
+				properties.add( "skel_lineWidth" );
 			}
 			if(obj instanceof BasicSpots)
 			{
@@ -712,6 +714,32 @@ public class PropertyRegistry
 			final PropertyBinding<Integer> binding = new PropertyBinding<>();
 			binding.property = p;
 			binding.interpolator = Interpolator.integerStep;
+			return ( PropertyBinding< T > ) binding;
+		}
+		if (propertyName.equals( "skel_renderMode" ))
+		{
+			final Property<Integer> p = new Property<Integer>() {
+			    @Override
+				public Integer get() { return skeleton.getSkeletonRenderMode(); }
+			    @Override
+				public void set(Integer v) { skeleton.setSkeletonRenderMode( v ); }
+			};
+			final PropertyBinding<Integer> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = Interpolator.integerStep;
+			return ( PropertyBinding< T > ) binding;
+		}
+		if (propertyName.equals( "skel_lineWidth" ))
+		{
+			final Property<Float> p = new Property<Float>() {
+			    @Override
+				public Float get() { return skeleton.getLineWidth(); }
+			    @Override
+				public void set(Float v) { skeleton.setLineWidth( v ); }
+			};
+			final PropertyBinding<Float> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = Interpolator.floatLerp;
 			return ( PropertyBinding< T > ) binding;
 		}
 		if (propertyName.equals( "skel_useNodeColors" ))

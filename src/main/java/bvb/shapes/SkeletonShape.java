@@ -35,11 +35,14 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.jogamp.opengl.GL3;
 
+import net.imglib2.FinalRealInterval;
 import net.imglib2.mesh.Mesh;
+import net.imglib2.realtransform.AffineTransform3D;
 
 import org.joml.Matrix4fc;
 
 import bvb.scene.VisMesh;
+import bvb.scene.VisSkeletonLines;
 import bvb.shapes.SkeletonMeshBuilder.Colors;
 import bvb.shapes.SkeletonMeshBuilder.Geometry;
 import bvb.shapes.SkeletonMeshBuilder.Params;
@@ -56,7 +59,13 @@ import bvb.shapes.SkeletonMeshBuilder.Params;
  */
 public class SkeletonShape extends MeshShape
 {
+	/** render modes: tubes (mesh with per-node radius) or centre lines (fixed width in pixels) **/
+	public static final int RENDER_TUBES = 0, RENDER_LINES = 1;
+	
 	private SkeletonData data;
+	
+	/** renders centre lines (lines mode), the mesh renderer does tubes **/
+	private final VisSkeletonLines linesRender = new VisSkeletonLines();
 	
 	private final Params params = new Params();
 	
@@ -167,6 +176,44 @@ public class SkeletonShape extends MeshShape
 		setBranchColors( Collections.singletonMap( branchId, new int[] {argb} ) );
 	}
 	
+	/** 
+	 * {@link #RENDER_TUBES} or {@link #RENDER_LINES}. Lines do not build a tube mesh,
+	 * so they are faster to build and lighter for very large skeletons. Rebuilds the geometry.
+	 */
+	public void setSkeletonRenderMode(final int nMode)
+	{
+		if(nMode != RENDER_TUBES && nMode != RENDER_LINES)
+		{
+			throw new IllegalArgumentException("Unknown skeleton render mode " + nMode);
+		}
+		synchronized(params)
+		{
+			if(params.bLines == (nMode == RENDER_LINES))
+				return;
+			params.bLines = nMode == RENDER_LINES;
+			rebuild();
+		}
+	}
+	
+	public int getSkeletonRenderMode()
+	{
+		synchronized(params)
+		{
+			return params.bLines ? RENDER_LINES : RENDER_TUBES;
+		}
+	}
+	
+	/** width of centre lines in pixels (lines mode) **/
+	public void setLineWidth(final float fWidth)
+	{
+		linesRender.setLineWidth( fWidth );
+	}
+	
+	public float getLineWidth()
+	{
+		return linesRender.getLineWidth();
+	}
+	
 	/** number of sides of the tubes (3 or more), rebuilds the mesh **/
 	public void setTubeSides(final int nSides)
 	{
@@ -257,7 +304,8 @@ public class SkeletonShape extends MeshShape
 	/** true if node colors are shown (the data has them and they are switched on) **/
 	public boolean isNodeColorsUsed()
 	{
-		return ((VisMesh)visRender).isVertexColorUsed();
+		final SkeletonData d = data;
+		return isNodeColorsWanted() && d != null && d.hasColors();
 	}
 	
 	/** the setting: show node colors when the data has them (on by default) **/
@@ -270,10 +318,21 @@ public class SkeletonShape extends MeshShape
 	void defineTransparency()
 	{
 		super.defineTransparency();
-		if(bTransparentNodes && data != null && data.hasColors() && ((VisMesh)visRender).isVertexColorUsed())
+		if(isLines())
+		{
+			//no silhouette for lines
+			bTransparent = getColor().getAlpha() < BasicShape.TRANSPARENCY_THRESHOLD;
+		}
+		if(bTransparentNodes && isNodeColorsUsed())
 		{
 			bTransparent = true;
 		}
+	}
+	
+	private boolean isLines()
+	{
+		//no lock: it is read on the rendering thread
+		return params.bLines;
 	}
 	
 	@Override
@@ -284,25 +343,75 @@ public class SkeletonShape extends MeshShape
 		final Geometry geom = pendingGeometry.getAndSet( null );
 		if(geom != null)
 		{
-			visMesh.setMeshData( geom.mesh, geom.colors );
+			if(geom.lines != null)
+			{
+				linesRender.setData( geom.lines, geom.colors );
+				//drop the tubes
+				visMesh.releaseGPU( gl );
+				visMesh.setMeshData( null, null );
+			}
+			else
+			{
+				visMesh.setMeshData( geom.mesh, geom.colors );
+				linesRender.releaseGPU( gl );
+				linesRender.clearData();
+			}
 			appliedGeometry = geom;
 			bAppliedColors = geom.colors != null;
 		}
-		//new colors only (if they were made for the mesh we have)
+		//new colors only (if they were made for the geometry we have)
 		final PendingColors pc = pendingColors.getAndSet( null );
 		if(pc != null && pc.geometry == appliedGeometry)
 		{
-			if(bAppliedColors)
+			if(appliedGeometry.lines != null)
+			{
+				linesRender.updateColors( gl, pc.colors );
+			}
+			else if(bAppliedColors)
 			{
 				visMesh.updateVertexColors( gl, pc.colors );
 			}
 			else
 			{
 				visMesh.setMeshData( appliedGeometry.mesh, pc.colors );
-				bAppliedColors = true;
 			}
+			bAppliedColors = true;
+		}
+		if(appliedGeometry != null && appliedGeometry.lines != null)
+		{
+			if(bVisible && (nTimePoint < 0 || nTimePoint == nTimePoint_))
+			{
+				//same clipping, transform and color as the mesh renderer
+				linesRender.setClipState( visMesh.getClipState() );
+				final FinalRealInterval clip = visMesh.getClipInterval();
+				if(clip != null)
+					linesRender.setClipInterval( clip );
+				final AffineTransform3D t = new AffineTransform3D();
+				visMesh.getClipTransform( t );
+				linesRender.setClipTransform( t );
+				visMesh.getTransform( t );
+				linesRender.setTransform( t );
+				linesRender.setColor( visMesh.getColor() );
+				linesRender.setUseColors( isNodeColorsWanted() );
+				linesRender.draw( gl, pvm, vm, screen_size, nTimePoint_, alphaType );
+			}
+			return;
 		}
 		super.draw( gl, pvm, vm, screen_size, nTimePoint_, alphaType );
+	}
+	
+	@Override
+	public void reload()
+	{
+		super.reload();
+		linesRender.reload();
+	}
+	
+	@Override
+	public void releaseGPU(final GL3 gl)
+	{
+		super.releaseGPU( gl );
+		linesRender.releaseGPU( gl );
 	}
 	
 	@Override

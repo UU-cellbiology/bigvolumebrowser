@@ -1,0 +1,76 @@
+// centre lines of a skeleton: one instance per segment, 
+// expanded here into a screen-facing quad (4 vertices, triangle strip)
+layout (location = 0) in vec3 p0;
+layout (location = 1) in vec3 p1;
+layout (location = 2) in vec4 c0;
+layout (location = 3) in vec4 c1;
+
+uniform mat4 pvm;
+uniform vec2 viewport;
+uniform float thickness;
+uniform float antialias;
+
+// position in pixels: x along the segment (0 at the start), y across
+out vec2 vLocal;
+flat out float vLen;
+flat out vec4 vC0;
+flat out vec4 vC1;
+flat out vec3 vP0;
+flat out vec3 vP1;
+
+void main()
+{
+	vec4 a = pvm * vec4( p0, 1.0 );
+	vec4 b = pvm * vec4( p1, 1.0 );
+	vP0 = p0;
+	vP1 = p1;
+	vC0 = c0;
+	vC1 = c1;
+	
+	// cut the segment at the near plane (z = -w)
+	float da = a.z + a.w;
+	float db = b.z + b.w;
+	if(da < 0.0 && db < 0.0)
+	{
+		// behind the camera
+		vLocal = vec2( 0.0 );
+		vLen = 0.0;
+		gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+		return;
+	}
+	if(da < 0.0)
+	{
+		float t = da / ( da - db );
+		a = mix( a, b, t );
+		vP0 = mix( p0, p1, t );
+		vC0 = mix( c0, c1, t );
+	}
+	else if(db < 0.0)
+	{
+		float t = db / ( db - da );
+		b = mix( b, a, t );
+		vP1 = mix( p1, p0, t );
+		vC1 = mix( c1, c0, t );
+	}
+	
+	vec2 sa = viewport * ( a.xy / a.w + 1.0 ) * 0.5;
+	vec2 sb = viewport * ( b.xy / b.w + 1.0 ) * 0.5;
+	vec2 d = sb - sa;
+	float len = length( d );
+	vec2 t = len > 1e-4 ? d / len : vec2( 1.0, 0.0 );
+	vec2 n = vec2( -t.y, t.x );
+	
+	// half width with room for the round ends and antialiasing
+	float w = 0.5 * thickness + antialias;
+	float lx = ( gl_VertexID & 1 ) == 0 ? -w : len + w;
+	float ly = ( gl_VertexID & 2 ) == 0 ? -w : w;
+	vec2 pos = sa + t * lx + n * ly;
+	// depth exact at both ends, extended linearly over the round ends
+	float za = a.z / a.w;
+	float zb = b.z / b.w;
+	float z = len > 1e-4 ? za + ( zb - za ) * lx / len : za;
+	
+	vLocal = vec2( lx, ly );
+	vLen = len;
+	gl_Position = vec4( 2.0 * pos / viewport - 1.0, clamp( z, -1.0, 1.0 ), 1.0 );
+}
