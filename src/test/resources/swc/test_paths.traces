@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tracings [
+  <!ELEMENT tracings       (samplespacing,imagesize,path*,fill*)>
+  <!ELEMENT imagesize      EMPTY>
+  <!ELEMENT samplespacing  EMPTY>
+  <!ELEMENT path           (point+)>
+  <!ELEMENT point          EMPTY>
+  <!ATTLIST samplespacing  x CDATA #REQUIRED>
+  <!ATTLIST samplespacing  y CDATA #REQUIRED>
+  <!ATTLIST samplespacing  z CDATA #REQUIRED>
+  <!ATTLIST samplespacing  units CDATA #REQUIRED>
+]>
+<!-- Small test file for TracesImport, in the style SNT writes -->
+<tracings>
+  <samplespacing x="0.5" y="0.5" z="2.0" units="µm"/>
+  <imagesize width="100" height="100" depth="10"/>
+  <!-- primary path along x, calibrated coordinates and radii -->
+  <path id="1" swctype="3" color="#ff000080" channel="1" frame="1" primary="true" usefitted="false" name="Path 1">
+    <point x="0" y="0" z="0" xd="0.0" yd="0.0" zd="0.0" r="1.0"/>
+    <point x="20" y="0" z="0" xd="10.0" yd="0.0" zd="0.0" r="1.0"/>
+    <point x="40" y="0" z="0" xd="20.0" yd="0.0" zd="0.0" r="1.0"/>
+    <point x="60" y="0" z="0" xd="30.0" yd="0.0" zd="0.0" r="1.0"/>
+  </path>
+  <!-- branch written as SNT does (startx/y/z), uses its fitted version 6 -->
+  <path id="2" swctype="3" channel="1" frame="1" usefitted="true" fitted="6" startson="1" startx="20.0" starty="0.0" startz="0.0" startsindex="2" name="Path 2">
+    <point x="40" y="10" z="0" xd="20.0" yd="5.0" zd="0.0"/>
+    <point x="40" y="20" z="0" xd="20.0" yd="10.0" zd="0.0"/>
+  </path>
+  <!-- old style branch: index only; pixel coordinates only (times spacing) -->
+  <path id="3" swctype="2" color="red" channel="1" frame="1" usefitted="false" startson="1" startsindex="1" name="Path 3">
+    <point x="20" y="-10" z="0"/>
+    <point x="20" y="-20" z="1"/>
+  </path>
+  <!-- legacy end join: reversed and joined at its start -->
+  <path id="4" swctype="4" channel="1" frame="1" usefitted="false" endson="1" endsx="30.0" endsy="0.0" endsz="0.0" name="Path 4">
+    <point x="60" y="40" z="0" xd="30.0" yd="20.0" zd="0.0"/>
+    <point x="60" y="20" z="0" xd="30.0" yd="10.0" zd="0.0"/>
+  </path>
+  <!-- empty path -->
+  <path id="5" swctype="3" channel="1" frame="1" usefitted="false" name="Path 5">
+  </path>
+  <!-- fitted version of path 2 -->
+  <path id="6" swctype="3" channel="1" frame="1" usefitted="false" fittedversionof="2" name="Path 2 fitted">
+    <point x="40" y="10" z="0" xd="20.0" yd="5.0" zd="0.0" r="0.5"/>
+    <point x="41" y="15" z="0" xd="20.5" yd="7.5" zd="0.0" r="0.5"/>
+    <point x="40" y="20" z="0" xd="20.0" yd="10.0" zd="0.0" r="0.5"/>
+  </path>
+  <!-- second frame -->
+  <path id="7" swctype="2" channel="1" frame="2" primary="true" usefitted="false" name="Path 7">
+    <point x="0" y="0" z="0" xd="0.0" yd="0.0" zd="0.0"/>
+    <point x="0" y="0" z="5" xd="0.0" yd="0.0" zd="10.0"/>
+  </path>
+  <fill id="0" frompaths="1" metric="reciprocal-intensity-scaled" threshold="0.1">
+    <node id="0" x="1" y="1" z="0" distance="0.0" status="closed"/>
+  </fill>
+</tracings>

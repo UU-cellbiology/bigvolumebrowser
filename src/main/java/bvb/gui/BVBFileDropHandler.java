@@ -255,6 +255,7 @@ public class BVBFileDropHandler extends TransferHandler
 		case "glb":
 			return DropKind.MESH;
 		case "swc":
+		case "traces":
 			return DropKind.SKELETON;
 		default:
 			return DropKind.BIOFORMATS;

@@ -42,6 +42,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.TreeMap;
 
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -66,6 +67,7 @@ import bvb.io.shapes.GltfImporter;
 import bvb.io.shapes.LASImport;
 import bvb.io.shapes.PLYImport;
 import bvb.io.shapes.SWCImport;
+import bvb.io.shapes.TracesImport;
 import bvb.io.shapes.SpotsParser;
 import bvb.io.shapes.WRLParser;
 import bvb.shapes.BasicShape;
@@ -73,6 +75,7 @@ import bvb.shapes.MeshShape;
 import bvb.shapes.MultiMeshShape;
 import bvb.shapes.MultiSpots;
 import bvb.shapes.SkeletonData;
+import bvb.shapes.SkeletonShape;
 import bvb.shapes.Spots;
 import bvb.utils.Misc;
 import ij.IJ;
@@ -102,7 +105,7 @@ public class PanelAddShapes extends JPanel
 		icon_path = this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "mesh.png");
 	    tabIcon = new ImageIcon(icon_path);
 	    butMesh = new JButton(tabIcon);
-	    butMesh.setToolTipText("Import meshes or SWC skeletons");
+	    butMesh.setToolTipText("Import meshes or skeletons (SWC, SNT traces)");
 	    butMesh.addActionListener( (e)->loadMeshDialog());				
 	    
 	    gbc.insets = new Insets(4,3,4,3);
@@ -373,7 +376,7 @@ public class PanelAddShapes extends JPanel
         JFileChooser chooser = new JFileChooser(BVBSettings.lastDir);
         chooser.setDialogTitle( "Open Mesh or Skeleton Data" );
         FileNameExtensionFilter filter = new FileNameExtensionFilter(
-                "Mesh and skeleton files", "stl", "ply", "wrl", "glb", "gltf", "swc");
+                "Mesh and skeleton files", "stl", "ply", "wrl", "glb", "gltf", "swc", "traces");
         chooser.setFileFilter(filter);
         
         int returnVal = chooser.showOpenDialog(null);
@@ -386,34 +389,78 @@ public class PanelAddShapes extends JPanel
         }
 	}
 	
-	/** loads a skeleton (neuron tracing) from an SWC file, in a background thread **/
+	/** loads skeletons (neuron tracings) from an SWC or SNT .traces file, in a background thread **/
 	public void loadSkeletonFile(final File file)
 	{
 		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
 		new Thread(() -> {
-			final SWCImport swc = new SWCImport();
-			final SkeletonData data;
+			final boolean bTraces = file.getName().toLowerCase().endsWith( ".traces" );
+			final String sFormat = bTraces ? "SNT traces" : "SWC";
+			//skeletons by frame (1-based), SWC has one
+			final TreeMap<Integer, SkeletonData> frames;
+			List<String> warnings;
 			try
 			{
-				data = swc.read( file.getPath() );
+				if(bTraces)
+				{
+					final TracesImport traces = new TracesImport();
+					frames = traces.read( file.getPath() );
+					warnings = traces.getWarnings();
+				}
+				else
+				{
+					final SWCImport swc = new SWCImport();
+					frames = new TreeMap<>();
+					frames.put( 1, swc.read( file.getPath() ) );
+					warnings = swc.getWarnings();
+				}
 			}
 			catch ( Exception exc )
 			{
-				IJ.log( "Cannot load SWC file " + file.getPath() + ": " + exc.getMessage() );
+				IJ.log( "Cannot load " + sFormat + " file " + file.getPath() + ": " + exc.getMessage() );
 				return;
 			}
-			for(final String warning : swc.getWarnings())
+			for(final String warning : warnings)
 			{
-				IJ.log( "SWC " + file.getName() + ": " + warning );
+				IJ.log( sFormat + " " + file.getName() + ": " + warning );
 			}
-			if(data.isEmpty())
+			frames.values().removeIf( SkeletonData::isEmpty );
+			if(frames.isEmpty())
 			{
-				IJ.log( "SWC file " + file.getPath() + " has no nodes, nothing to show." );
+				IJ.log( sFormat + " file " + file.getPath() + " has no nodes, nothing to show." );
 				return;
 			}
-			IJ.log( "Loaded " + file.getName() + ": " + data.numNodes() + " nodes, " + data.numBranches() + " branches." );
-			bvb.addSkeleton( file.getName(), data, BVBSettings.bFocusOnSourcesOnLoad );
-		}, "BVB SWC import").start();
+			int nNodes = 0;
+			int nBranches = 0;
+			for(final SkeletonData data : frames.values())
+			{
+				nNodes += data.numNodes();
+				nBranches += data.numBranches();
+			}
+			IJ.log( "Loaded " + file.getName() + ": " + nNodes + " nodes, " + nBranches + " branches"
+					+ (frames.size() > 1 ? ", " + frames.size() + " frames." : ".") );
+			
+			if(frames.size() == 1)
+			{
+				//one frame: show at all time points
+				bvb.addSkeleton( file.getName(), frames.firstEntry().getValue(), BVBSettings.bFocusOnSourcesOnLoad );
+				return;
+			}
+			//one skeleton per frame, in one group
+			final List<BasicShape> skeletons = new ArrayList<>();
+			for(final Entry<Integer, SkeletonData> frame : frames.entrySet())
+			{
+				final SkeletonShape skeleton = new SkeletonShape( frame.getValue(), file.getName() + " frame " + frame.getKey() );
+				skeleton.setTimePoint( Math.max( 0, frame.getKey() - 1 ) );
+				skeletons.add( skeleton );
+			}
+			final int nMaxTP = Math.max( 1, frames.lastKey() );
+			SwingUtilities.invokeLater( () -> 
+			{
+				bvb.bvvViewer.setNumTimepoints( Math.max( nMaxTP, bvb.bvvViewer.state().getNumTimepoints() ) );
+				bvb.addShapes( skeletons, file.getName(), BVBSettings.bFocusOnSourcesOnLoad );
+			});
+		}, "BVB skeleton import").start();
 	}
 	
 	/** loads mesh file, format is determined by extension (stl, ply, wrl, gltf, glb) **/
@@ -448,6 +495,7 @@ public class PanelAddShapes extends JPanel
 			break;
 		//skeletons (neuron tracings)
 		case "swc":
+		case "traces":
 			loadSkeletonFile( file );
 			break;
 		//Gltf files
