@@ -190,7 +190,7 @@ public class PanelAddShapes extends JPanel
 		{
 			float fSpotSize = Float.parseFloat( nfSpotSize.getText() );
 			Prefs.set("BVB.spotSizeLAS", fSpotSize);
-			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + filein.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+			bvb.showOverlayText( "Loading " + filein.getName() + ",\nplease wait...", 3000, TextPosition.CENTER );
 			LASImport importLAS = new LASImport();
 			importLAS.fPointSize = fSpotSize;
 			importLAS.filein = filein;
@@ -217,7 +217,7 @@ public class PanelAddShapes extends JPanel
 	public void importPLY (final File filein)
 	{
 
-		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + filein.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		bvb.showOverlayText( "Loading " + filein.getName() + ",\nplease wait...", 3000, TextPosition.CENTER );
 		
 		PLYImport importPLY = new PLYImport();
 		
@@ -379,7 +379,7 @@ public class PanelAddShapes extends JPanel
 		
 		}
 		);
-		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading spots, please wait...", 5000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		bvb.showOverlayText( "Loading spots, please wait...", 5000, TextPosition.CENTER );
 		
 		sptParser.execute();
 	}
@@ -424,7 +424,7 @@ public class PanelAddShapes extends JPanel
 	 * or BigTrace (ROIs or interpolated traces) csv file, in a background thread **/
 	public void loadSkeletonFile(final File file)
 	{
-		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		bvb.showOverlayText( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER );
 		new Thread(() -> {
 			final String sName = file.getName().toLowerCase();
 			final boolean bTraces = sName.endsWith( ".traces" );
@@ -607,7 +607,7 @@ public class PanelAddShapes extends JPanel
 		//if it is stl or ply
 		case "stl":
 		case "ply":
-			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+			bvb.showOverlayText( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER );
 			new Thread(() -> {
 				final MeshShape loadedMesh = new MeshShape(sFilename);
 				//weird way to check if loading went well, but let's keep it for now. 
@@ -643,7 +643,7 @@ public class PanelAddShapes extends JPanel
 	
 	public void loadGLTfile(String sFilename)
 	{
-		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading meshes from glTF, please wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		bvb.showOverlayText( "Loading meshes from glTF, please wait...", 3000, TextPosition.CENTER );
 		GltfImporter gltfImporter = new GltfImporter();
 		final List< BasicShape > meshes = gltfImporter.loadGLTF( sFilename );
 		
@@ -734,7 +734,7 @@ public class PanelAddShapes extends JPanel
 			return;
 		}
 
-		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading meshes, please wait...", 5000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		bvb.showOverlayText( "Loading meshes, please wait...", 5000, TextPosition.CENTER );
 		
 		final WRLParser loaderWRT = new WRLParser();
 		//loaderWRT.nMaxMeshes = 4;

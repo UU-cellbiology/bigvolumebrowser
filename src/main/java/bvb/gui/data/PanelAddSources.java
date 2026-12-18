@@ -174,7 +174,7 @@ public class PanelAddSources extends JPanel
 	public void loadBDVXML(final File f)
 	{
 		final String sFilename = f.getPath();
-		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + f.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		bvb.showOverlayText( "Loading " + f.getName() + ",\nplease wait...", 3000, TextPosition.CENTER );
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		executor.submit(() -> {
 			final ValuePair< AbstractSpimData< ? >, BVBSpimDataInfo > spimDataInfo = 
@@ -225,7 +225,7 @@ public class PanelAddSources extends JPanel
 				
 		}
 		String sPathFilename = sPathFilenameIni;
-		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + sFilename + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		bvb.showOverlayText( "Loading " + sFilename + ",\nplease wait...", 3000, TextPosition.CENTER );
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		executor.submit(() -> {
 			final ValuePair< AbstractSpimData< ? >, BVBSpimDataInfo > spimDataInfo = 
@@ -442,7 +442,7 @@ public class PanelAddSources extends JPanel
 		    IJ.error("Only 8-, 16- or 32-bit grayscale images are currently supported.");
 		    return;
 		}
-		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + imp.getTitle() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		bvb.showOverlayText( "Loading " + imp.getTitle() + ",\nplease wait...", 3000, TextPosition.CENTER );
 
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		executor.submit(() -> {

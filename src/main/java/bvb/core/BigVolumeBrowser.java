@@ -291,7 +291,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			
 			setInputLock( false );
 
-			bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Drop files here...", 5000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+			showOverlayText( "Drop files here...", 5000, TextPosition.CENTER );
 
 			if(bShowBGShader)
 			{
@@ -419,6 +419,27 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	public void repaintBVV()
 	{
 		bvvViewer.requestRepaint();
+	}
+	
+	/** 
+	 * Shows a text over the viewer for some time (default overlay color). Can be called from any thread:
+	 * the viewer's overlay list is not thread-safe, so the text is added on the Swing event thread.
+	 */
+	public void showOverlayText(final String text, final long durationMs, final TextPosition position)
+	{
+		final ColorTextOverlayAnimator overlay = new ColorTextOverlayAnimator( text, durationMs, position, BVBSettings.canvasOverlayColor );
+		if(SwingUtilities.isEventDispatchThread())
+		{
+			bvvViewer.addOverlayAnimator( overlay );
+		}
+		else
+		{
+			SwingUtilities.invokeLater( () -> 
+			{
+				if(bvvViewer != null)
+					bvvViewer.addOverlayAnimator( overlay );
+			});
+		}
 	}
 	
 	public ValuePair<AbstractSpimData<?>,List< BvvStackSource< ? > >> loadBDVHDF5(String xmlFileName)
