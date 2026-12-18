@@ -418,7 +418,7 @@ public class PanelAddSources extends JPanel
 			if( cbShowAgain.isSelected())
 			{
 				BVBSettings.sOMEZarrBackend = sBackend ;
-				Prefs.get( "BVB.sOMEZarrBackend", BVBSettings.sOMEZarrBackend);
+				Prefs.set( "BVB.sOMEZarrBackend", BVBSettings.sOMEZarrBackend );
 			}
 			return ( String ) cbBackEnds.getSelectedItem();
 		}
