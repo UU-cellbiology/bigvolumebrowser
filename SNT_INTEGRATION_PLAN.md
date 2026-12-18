@@ -1,6 +1,19 @@
 # SNT ↔ BVB integration: plan and status
 
-Updated 18 Dec 2026 (SWC import added). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, commit `29cc524`).
+Updated 18 Dec 2026 (Phase 1 complete). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
+
+Commits on the branch so far:
+
+| Commit | What |
+|---|---|
+| `29cc524` | Skeleton shape and hosted API |
+| `cd9b981` | SWC import |
+| `4c7e402` | Skeleton settings in scene states and animations |
+| `15ca38b` | SNT `.traces` import |
+| `7e02f85` | Import traces button |
+| `b9d2c78` | BigTrace import, group-or-separate option |
+| `0834a9e` | Fix remembered glTF/WRL grouping choice (unrelated bug found on the way) |
+| `6197bbe` | This plan |
 
 Legend: ✅ done · 🟡 partly done · ⬜ not started
 
@@ -26,6 +39,7 @@ Changes from the draft that follow from these decisions:
 SkeletonData d = new SkeletonData()
     .addBranch(id, xyz, radius, argb, parentId, parentNode, type); // one call per unbranched run
 SkeletonShape h = bvb.addSkeleton(name, d);      // or addSkeleton(name, d, focus)
+List<SkeletonData> trees = d.splitTrees();       // one SkeletonData per connected tree
 bvb.replaceSkeleton(h, d2);
 bvb.removeSkeleton(h);                           // also removeShape(s) for any shape
 bvb.addBVBListener(l);                           // Listener.bvbClosed() (default method), bvb.isClosed()
@@ -46,7 +60,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 |---|---|---|
 | Repo split: BVB owns shape, rendering, import and picking; SNT owns a `Bvb` viewer | ✅ | Agreed |
 | Versions (pom-scijava 45.x; SNT's new viewer uses `bvvpg`) | ✅ | No change needed |
-| Test datasets (small tree with radii, long-range axon, ~100 trees, time-lapse) | ⬜ | Only random synthetic neurons so far (`Example005Skeleton`) |
+| Test datasets (small tree with radii, long-range axon, ~100 trees, time-lapse) | 🟡 | Used so far: synthetic neurons (`Example005Skeleton`, a 291k-node SWC), `OP.swc` and `OP_1.traces` (49 paths), a BigTrace export pair (`gaps_example001`, ROIs and interpolated), a BigTrace time-lapse (`time_tracefile`). Still missing: a long-range axon and a ~100-tree scene. |
 | Phase 0 OME-Zarr comparison (SNT stack vs BVB stack) | ⬜ | Feeds into Phase 3b |
 
 ## Phase 1: skeleton data model and import (standalone BVB)
@@ -57,12 +71,14 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 | Per-node *value* for LUT colouring | ⬜ | Only ARGB for now |
 | Extra integer tags per branch (channel, path ID…) | 🟡 | `id` and `type` only |
 | `SWCImport` in `bvb/io/shapes` (split at forks, keep type) | ✅ | Also splits where the type changes (as SNT does). Handles unsorted lines, several roots and bad lines (logged). Non-recursive traversal. Colours by type by default. A 291k-node file loads and renders. |
-| BigTrace ROI CSV import | ✅ | `BigTraceImport` reads both BigTrace formats, recognised by the first line. **ROIs file** (`_btrois.csv`): voxel coordinates × voxel size from the header, per-ROI line/point colour, radius = thickness/2 × smallest voxel. LineTraces are smoothed like BigTrace when the file's shape interpolation is smooth or spline (running average, ends fixed; no spline step). Polylines stay straight, points become spheres, Plane and Box ROIs are skipped. **Interpolated traces CSV**: calibrated coordinates and radii as they are; coloured by group when there is more than one group. One skeleton per time point. Opens from the Import traces button and by drag-and-drop (a `.csv` is checked for a BigTrace header, otherwise it goes to spots as before). Checked on a real export pair: same start points, raw-vs-interpolated mean distance 0.03 µm, same radii. When a file holds more than one trace, a dialog (like glTF import) asks: group into one object, or each trace separately (one object per connected tree: per BigTrace ROI, per SNT/SWC neuron, named after the ROI or path; checked on a BigTrace time-lapse file). |
-| SNT `.traces` import | ✅ | Added to Phase 1 (not in the draft). `TracesImport`: plain or gzipped XML, no SNT code. Path id = branch id. Uses calibrated `xd/yd/zd` (or pixel × spacing), path colour (`#rrggbb(aa)` or legacy names, else type colour), radii, branch points (`startx` or `startsx`, else `startsindex`), legacy end joins (reversed), fitted paths when `usefitted`. One skeleton per frame, shown at its timepoint. A single frame shows at all timepoints. Fills and node values are ignored. Opens from the Import traces button and by drag-and-drop. Tested on a real SNT file (49 paths). |
-| "Skeleton" entry in Add Shapes panel and data tree icon | 🟡 | `.swc` opens from the "Import meshes" button and by drag-and-drop. No dedicated button or icon yet. |
+| BigTrace ROI import | ✅ | `BigTraceImport`, both formats, recognised by the first line. **ROIs file** (`_btrois.csv`): voxel coordinates × voxel size from the header, each ROI's line (or point) colour, radius = thickness/2 × smallest voxel. LineTraces are smoothed like BigTrace when the file's shape interpolation is smooth or spline (running average, ends fixed; no spline step). Polylines stay straight, points become spheres, Plane and Box ROIs are skipped. **Interpolated traces CSV**: calibrated coordinates and radii as they are; coloured by group when there is more than one group. One skeleton per time point (BigTrace's 0-based TimePoint = BVB timepoint). Checked on a real export pair (same start points, raw-vs-interpolated mean distance 0.03 µm, same radii) and on a time-lapse file (ROIs on t0, t1, t2 and t4). |
+| Load as one object or each trace separately | ✅ | When a file holds more than one trace, a dialog (as for glTF) asks. A trace is a connected tree: a BigTrace ROI, or a whole SNT/SWC neuron, so branch joins are kept. Separate objects are named after the ROI or root path. The choice is remembered. |
+| SNT `.traces` import | ✅ | Added to Phase 1 (not in the draft). `TracesImport`: plain or gzipped XML, no SNT code. Path id = branch id. Uses calibrated `xd/yd/zd` (or pixel × spacing), path colour (`#rrggbb(aa)` or legacy names, else type colour), radii, branch points (`startx` or `startsx`, else `startsindex`), legacy end joins (reversed), fitted paths when `usefitted`. One skeleton per frame (SNT frame 1 = BVB timepoint 0). A single frame shows at all timepoints. Fills and node values are ignored. Tested on a real SNT file (49 paths). |
+| "Import traces (neurons, filaments)" button in Add Shapes | ✅ | Own tree icon (light and dark). Opens SWC, SNT `.traces` and BigTrace `.csv`. The Mesh button is back to meshes only. Drag-and-drop works for all three; a dropped `.csv` goes to traces only if it has a BigTrace header, otherwise to spots as before. |
+| Skeleton icon in the data tree | ⬜ | Skeletons show the generic shape icon |
 | Scene save/load through DTO / `PropertyRegistry` | ✅ | Works like other shapes. BVB's scene-state and animation files save object settings, not data (no shape's geometry is saved), so the skeleton is matched by its id when the same file is opened again or SNT re-adds it under the same name. Skeleton settings (radius scale, use radii, default radius, tube sides, node colours) are registered, so they are saved and can be keyframed in animations. Ids now reuse the lowest free number, so remove and re-add keeps the id. |
 
-**Done when:** an SWC file, an SNT `.traces` file and a BigTrace ROI file open, show in the shapes table, and survive scene save/load. **Done: all three import, from the Import traces (neurons, filaments) button or by drag-and-drop.**
+**Done when:** an SWC file, an SNT `.traces` file and a BigTrace ROI file open, show in the shapes table, and survive scene save/load. **Done.** All three open and show in the table. Scene save/load was checked with an SWC skeleton; the other formats make the same `SkeletonShape`, but were not checked separately.
 
 ## Phase 2: skeleton rendering (standalone BVB)
 
@@ -71,7 +87,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 | 1. Centre lines (one buffer and one draw call per skeleton) | ⬜ | |
 | 2. Tubes with per-node radius (rotation-minimising frames), spheres at junctions and tips, VisMesh shading modes | ✅ | `SkeletonMeshBuilder`. One mesh per skeleton. Tube sides, radius scale, use radii and default radius are settable. |
 | 3. Nodes as `VisSpots` | ⬜ | |
-| 4. Colour by value (LUT, min/max, gamma) and a palette by SWC type | 🟡 | Per-vertex ARGB is supported in `VisMesh`. The type palette (`SkeletonData.typeColor`) is applied at SWC import. No LUT, and no switching colour mode after loading. |
+| 4. Colour by value (LUT, min/max, gamma) and a palette by SWC type | 🟡 | Per-vertex ARGB is supported in `VisMesh`. The type palette (`SkeletonData.typeColor`) is applied at import (SWC, and SNT paths without their own colour). No LUT, and no switching colour mode after loading. |
 | 5. Skeleton properties panel | ⬜ | The mesh panel works. With node colours, its colour picker only sets opacity. |
 | Clipping, shape transform, OIT, timepoints | ✅ | Come from `MeshShape` / `VisMesh` |
 | Large coordinates (about 20,000–40,000 µm) | ✅ | Tested. Positions are computed in double precision and uploaded as floats. |
@@ -110,22 +126,26 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 
 ## Phase 6: integration and polish
 
-⬜ Not started: keyframe animation of skeleton properties, atlas meshes, deciding the fate of the old `bvv.core` viewer, docs and example scripts.
+🟡 Keyframe animation of skeleton properties is done (Phase 1 scene work: the `skel_` properties are registered and interpolated).
+
+⬜ Not started: atlas meshes, deciding the fate of the old `bvv.core` viewer, docs and example scripts.
 
 ---
 
 ## Suggested next steps
 
-1. ~~SWC import~~, ~~skeletons in scenes and animations~~, ~~`.traces` import~~ and ~~BigTrace import~~ (done). Phase 1 is complete.
-2. **Real test datasets** (Phase 0), then measure tube performance on them (Phase 2 done-when). Make end caps cheaper if spheres dominate.
-3. **Transient skeleton and colour-only fast path** (Phase 3). These are what interactive tracing needs next.
-4. **Skeleton properties panel and colour by type or value** (Phase 2.4–2.5).
-5. **Centre-line mode** (Phase 2.1) for very large scenes.
-6. Then picking (Phase 4) and `BVBHost` (Phase 3), which SNT's interactive tracing depends on.
+Phase 1 is complete: SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations.
+
+1. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Then measure tube performance on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
+2. **Transient skeleton and colour-only fast path** (Phase 3). These are what interactive tracing needs next.
+3. **Skeleton properties panel and colour by type or value** (Phase 2.4–2.5), plus a skeleton icon in the data tree.
+4. **Centre-line mode** (Phase 2.1) for very large scenes.
+5. Then picking (Phase 4) and `BVBHost` (Phase 3), which SNT's interactive tracing depends on.
+6. When Tiago is ready to try it: push the branch, or he installs it locally (`mvn install`), to start the SNT side (Phase 5).
 
 ## Open points to raise with Tiago
 
 - SNT writes branch points as `startx/starty/startz`, but its reader (and DTD) expect `startsx/startsy/startsz`, so SNT falls back to `startsindex` on load. BVB reads both.
 - Is a whole-skeleton replace on every sync fast enough for SNT, or do we need per-branch edits soon?
-- Should SNT add each tree as its own data-panel entry, or many trees as one group (`addSkeletons(list, groupName)`)?
+- Should SNT add each tree as its own data-panel entry, or many trees as one group (`addSkeletons(list, groupName)`)? File import now offers both (one object, or one per tree), and `SkeletonData.splitTrees()` is public if SNT wants to split.
 - Do SNT paths with radius 0 need a fixed default radius (world units) rather than the automatic one?
