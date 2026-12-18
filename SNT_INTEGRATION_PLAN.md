@@ -99,7 +99,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 | 1. Centre lines (one buffer and one draw call per skeleton) | ✅ | `setSkeletonRenderMode(RENDER_LINES)`, `setLineWidth(px)` (`VisSkeletonLines`). One instance per segment, expanded on the GPU into a screen-facing quad with round antialiased ends and joins; one draw call per skeleton, and no tube mesh is built. Node colours, the colour-only recolour, transparency, the shape transform and timepoints were checked in the viewer; clipping and OIT use the same settings as the mesh, but were not checked on screen. Both settings are saved in scenes and can be keyframed. 10k branches / 200k nodes: about 30–40 ms to build and 6.4 MB, against about 140–230 ms and 143 MB for tubes. Switched in the Skeleton tab of Shapes render. |
 | 2. Tubes with per-node radius (rotation-minimising frames), spheres at junctions and tips, VisMesh shading modes | ✅ | `SkeletonMeshBuilder`. One mesh per skeleton. Tube sides, radius scale, use radii and default radius are settable. |
 | 3. Nodes as `VisSpots` | ✅ | `setShowNodes(true)`, `setNodeScale(k)`: a shaded sphere (with sphere depth) at every node, diameter = 2 × node radius × k (default 1.5, so they show outside the tubes). In tubes and lines mode. Node colours or the shape colour; follows `recolorSkeleton`, opacity, clipping, transform and timepoints. Changing node settings does not rebuild the tubes. Both settings are saved in scenes and can be keyframed. No colour-by-value yet (comes with item 4). Fixed in `VisSpots` along the way: GPU buffers were never freed (`releaseGPU` added, also for spots shapes), and changing colours after the first upload wrote them to the wrong attribute. |
-| 4. Colour by value (LUT, min/max, gamma) and a palette by SWC type | 🟡 | Per-vertex ARGB is supported in `VisMesh`. The type palette (`SkeletonData.typeColor`) is applied at import (SWC, and SNT paths without their own colour). No LUT, and no switching colour mode after loading. |
+| 4. Colour by value (LUT, min/max, gamma) and a palette by SWC type (later, optional) | 🟡 | Per-vertex ARGB is supported in `VisMesh`. The type palette (`SkeletonData.typeColor`) is applied at import (SWC, and SNT paths without their own colour). No LUT, and no switching colour mode after loading. |
 | 5. Skeleton properties panel | ✅ | "Skeleton" tab in Shapes render (`SkeletonPropertiesPanel`): render (tubes or lines), node colours, radius scale, use radii, default radius (0 = auto), tube sides, line width, nodes and node scale. Works on all selected skeletons, highlights settings that differ, greys out what does not apply (sides for lines, line width for tubes, scale without nodes). Changes run on a background thread in order, so a mesh rebuild does not block the UI. Colour and surface stay in the Mesh tab; with node colours, its colour picker only sets opacity. No colour mode (by type or value) yet. |
 | Clipping, shape transform, OIT, timepoints | ✅ | Come from `MeshShape` / `VisMesh`; the line and node renderers copy the mesh's clip and transform settings every frame |
 | Large coordinates (about 20,000–40,000 µm) | ✅ | Tested. Positions are computed in double precision and uploaded as floats. |
@@ -116,7 +116,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 | Close notification | ✅ | `Listener.bvbClosed()` and `isClosed()`. The restart's old window is ignored. |
 | Shape removal in general (`removeShape(s)`, frees GPU memory) | ✅ | BVB had no removal before |
 | Launch hook `BVBHost` (cards, behaviours, key bindings, hiding panels, events) | ⬜ | Only the existing `Listener` (restart and close) |
-| Events: timepoint and view changes, shape removed by the user | ⬜ | |
+| Events: timepoint and view changes, shape removed by the user | ⬜ | See "BVB → SNT: events and who owns what" below |
 | Block BVB restart while tracing | ⬜ | Decided 18 Dec 2026: no restart support for transient skeletons. Restarts are triggered by changes in the BVV properties panel; the host (or BVB, while a transient skeleton exists) blocks them during tracing. |
 | Per-branch edits (`setBranch`, `removeBranch`, `setBranchColors`, visibility, highlight) | ⬜ | `replaceSkeleton` rebuilds the whole mesh (0.4 ms for a 300-node path) |
 | Colour-only fast path (no geometry rebuild) | ✅ | `recolorSkeleton(h, Map<branchId, argb[]>)` (also `SkeletonShape.setBranchColors`, `setBranchColor`, `SkeletonData.withBranchColors`). The mesh builder records which vertices belong to which branch node, so a recolour only refills the colour buffer and uploads it with `glBufferSubData`. Gives the same colours as a full rebuild (tested). 10k branches / 2.5M vertices: 14 ms on the CPU, versus 100 ms for a rebuild. Recolour of 8,160 branches twice a second in `Example007Tracing`: 10–14 ms per call. |
@@ -124,6 +124,32 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 | Stable host-supplied branch IDs | 🟡 | IDs are kept in `SkeletonData` but not yet used for edits or picking |
 
 **Done when:** a test harness edits one branch 30 times a second and recolours 10k branches without stalls. **Mostly:** `Example007Tracing` grows a transient path 30 times a second while recolouring an 8,160-branch forest (157k nodes) twice a second, and it runs smoothly to the eye. Frame times were not measured. Per-branch edits inside a large skeleton still rebuild the whole mesh.
+
+## BVB → SNT: events and who owns what (proposal, to agree with Tiago)
+
+SNT depends on BVB, never the other way round. Calls back from BVB to SNT go through listener interfaces defined in BVB, which SNT implements and registers (as `addBVBListener` already does for restart and close). BVB never knows SNT is on the other end, so the same events serve Fiji scripts or any other host.
+
+**Proposed ownership**
+
+- **SNT owns the data:** paths, branch structure and per-path colours, sent with `addSkeleton`, `replaceSkeleton` and `recolorSkeleton`. Colours changed by the user in BVB are temporary: the next sync from SNT overwrites them.
+- **BVB owns the display style:** tubes or lines, radius scale, use radii, tube sides, line width, nodes, shading. SNT can set a starting style through the same setters (for example from SNT's preferences); after that the user changes it in BVB's Skeleton tab.
+
+**Events SNT needs, roughly in order of importance**
+
+| Event | Why | Status |
+|---|---|---|
+| BVB closed, BVB restarted | SNT drops or re-adds its handles | ✅ `Listener.bvbClosed()`, `bvbRestarted()` |
+| Shape removed by the user | Otherwise SNT keeps a dead handle and re-adds the skeleton on the next sync. All removals go through `bvb.removeShapes`, so it is a one-place hook. | ⬜ |
+| Pick: skeleton, branch id, node (and volume point) | Click a branch in BVB, select the path in SNT (Phase 4) | ⬜ |
+| Timepoint changed | SNT's frame follows BVB's slider | ⬜ |
+| View changed | Only if SNT needs it | ⬜ |
+| Display setting changed (shape, property name, new value) | Only if SNT shows or saves the style. One generic event covers every setting, using the names already in `PropertyRegistry` (`skel_renderMode`, `skel_lineWidth`, …). Needs a central place where panels change settings; today they call the setters directly. | ⬜ |
+
+**Rules**
+
+- Fire only when a value really changes, so a value SNT sets in response does not bounce back and forth.
+- Each callback documents its thread: the Swing thread for user actions (as `bvbClosed` does).
+- Events about transient skeletons are not needed (they are SNT's own, not in BVB's UI).
 
 ## Phase 3b: shared data loading
 
@@ -157,11 +183,12 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 tubes, centre lines and node spheres; Phase 3 thread-safe add/replace/remove, close notification, transient skeleton and colour-only recolour.
 
 1. ~~Skeleton properties panel~~ (done, Phase 2.5).
-2. **Colour by type or value** (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes.
-3. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Measure tubes against lines on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
-4. **Rest of Phase 3:** per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`, blocking BVB restart while tracing.
-5. **Picking** (Phase 4) and **`BVBHost`** (Phase 3), which SNT's interactive tracing depends on.
-6. When Tiago is ready to try it: push the branch, or he installs it locally (`mvn install`), to start the SNT side (Phase 5).
+2. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Measure tubes against lines on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
+3. **Rest of Phase 3:** per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`, blocking BVB restart while tracing.
+4. **Picking** (Phase 4) and **`BVBHost`** with the BVB → SNT events (Phase 3), which SNT's interactive tracing depends on. Agree the ownership split with Tiago first; "shape removed by the user" is the quickest and most useful event to start with.
+5. When Tiago is ready to try it: push the branch, or he installs it locally (`mvn install`), to start the SNT side (Phase 5).
+
+**Later, optional:** colour by type or value (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes. Decided 18 Dec 2026 to leave it for much later; SNT can already colour paths itself and send ARGB.
 
 ## Open points to raise with Tiago
 
@@ -169,4 +196,5 @@ Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces 
 - Is a whole-skeleton replace on every sync fast enough for SNT, or do we need per-branch edits soon?
 - Should SNT add each tree as its own data-panel entry, or many trees as one group (`addSkeletons(list, groupName)`)? File import now offers both (one object, or one per tree), and `SkeletonData.splitTrees()` is public if SNT wants to split.
 - Do SNT paths with radius 0 need a fixed default radius (world units) rather than the automatic one?
+- The ownership split in "BVB → SNT: events and who owns what": SNT owns data and per-path colours, BVB owns the display style. Does SNT want to mirror or save the display style (then it needs the generic "setting changed" event)?
 - Which look should SNT's viewer start with: tubes, or lines (lighter for large reconstructions), and node spheres on or off?
