@@ -49,6 +49,7 @@ import bvb.shapes.BasicMeshShape;
 import bvb.shapes.BasicShape;
 import bvb.shapes.BasicSpots;
 import bvb.shapes.MultiMeshShape;
+import bvb.shapes.SkeletonShape;
 import bvb.utils.Bounds3D;
 import bvb.utils.clip.ClipSetups;
 import bvb.utils.transform.TransformSetups;
@@ -140,6 +141,14 @@ public class PropertyRegistry
 				properties.add( "mesh_surfaceGrid" );
 				properties.add( "mesh_wireWidth" );
 				properties.add( "mesh_silDecay" );
+			}
+			if(obj instanceof SkeletonShape)
+			{
+				properties.add( "skel_radiusScale" );
+				properties.add( "skel_useRadii" );
+				properties.add( "skel_defaultRadius" );
+				properties.add( "skel_tubeSides" );
+				properties.add( "skel_useNodeColors" );
 			}
 			if(obj instanceof BasicSpots)
 			{
@@ -622,6 +631,13 @@ public class PropertyRegistry
 			binding.interpolator = Interpolator.booleanStep;
 			return ( PropertyBinding< T > ) binding;
 		}
+		//skeleton first, it is also a mesh shape
+		if(shape instanceof SkeletonShape)
+		{
+			final PropertyBinding<T> binding = getPropertySkeleton((SkeletonShape) shape, propertyName);
+			if(binding != null)
+				return binding;
+		}
 		if(shape instanceof BasicMeshShape)
 		{
 			return getPropertyBasicMeshShape((BasicMeshShape) shape, propertyName); 
@@ -630,6 +646,86 @@ public class PropertyRegistry
 		if(shape instanceof BasicSpots)
 		{
 			return getPropertyBasicSpots((BasicSpots) shape, propertyName); 
+		}
+		return null;
+	}
+	
+	/** interpolates default radius, 0 (automatic) is not interpolated **/
+	static final Interpolator<Double> defaultRadiusLerp = (a, b, t) -> 
+		(a <= 0 || b <= 0) ? (t < 1.0f ? a : b) : a + (b - a) * t;
+	
+	@SuppressWarnings( "unchecked" )
+	public <T> PropertyBinding<T> getPropertySkeleton(final SkeletonShape skeleton, String propertyName) 
+	{
+		if (propertyName.equals( "skel_radiusScale" ))
+		{
+			final Property<Double> p = new Property<Double>() {
+			    @Override
+				public Double get() { return skeleton.getRadiusScale(); }
+			    @Override
+				public void set(Double v) { skeleton.setRadiusScale( v ); }
+			};
+			final PropertyBinding<Double> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = Interpolator.doubleLerp;
+			return ( PropertyBinding< T > ) binding;
+		}
+		if (propertyName.equals( "skel_useRadii" ))
+		{
+			final Property<Boolean> p = new Property<Boolean>() {
+			    @Override
+				public Boolean get() { return skeleton.isRadiiUsed(); }
+			    @Override
+				public void set(Boolean v) { skeleton.setUseRadii( v ); }
+			};
+			final PropertyBinding<Boolean> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = Interpolator.booleanStep;
+			return ( PropertyBinding< T > ) binding;
+		}
+		if (propertyName.equals( "skel_defaultRadius" ))
+		{
+			//stored as 0 for automatic (NaN does not go through JSON)
+			final Property<Double> p = new Property<Double>() {
+			    @Override
+				public Double get() 
+			    { 
+			    	final double r = skeleton.getDefaultRadius();
+			    	return (Double.isNaN( r ) || r <= 0) ? 0.0 : r; 
+			    }
+			    @Override
+				public void set(Double v) { skeleton.setDefaultRadius( v > 0 ? v : Double.NaN ); }
+			};
+			final PropertyBinding<Double> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = defaultRadiusLerp;
+			return ( PropertyBinding< T > ) binding;
+		}
+		if (propertyName.equals( "skel_tubeSides" ))
+		{
+			final Property<Integer> p = new Property<Integer>() {
+			    @Override
+				public Integer get() { return skeleton.getTubeSides(); }
+			    @Override
+				public void set(Integer v) { skeleton.setTubeSides( v ); }
+			};
+			final PropertyBinding<Integer> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = Interpolator.integerStep;
+			return ( PropertyBinding< T > ) binding;
+		}
+		if (propertyName.equals( "skel_useNodeColors" ))
+		{
+			final Property<Boolean> p = new Property<Boolean>() {
+			    @Override
+				public Boolean get() { return skeleton.isNodeColorsWanted(); }
+			    @Override
+				public void set(Boolean v) { skeleton.setUseNodeColors( v ); }
+			};
+			final PropertyBinding<Boolean> binding = new PropertyBinding<>();
+			binding.property = p;
+			binding.interpolator = Interpolator.booleanStep;
+			return ( PropertyBinding< T > ) binding;
 		}
 		return null;
 	}

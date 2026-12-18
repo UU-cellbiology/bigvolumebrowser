@@ -321,6 +321,12 @@ public class VisMesh extends AbstractClipTransformVis
 		}
 	}
 	
+	/** the setting: use per-vertex colors when the mesh has them **/
+	public boolean getUseVertexColors()
+	{
+		return bUseVertexColors;
+	}
+	
 	/** true if per-vertex colors are present and in use **/
 	public boolean isVertexColorUsed()
 	{

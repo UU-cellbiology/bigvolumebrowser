@@ -133,17 +133,15 @@ public class ObjectHashStorage
 		}
 	}
 	
-	/** in case the same files are loaded, let's just number them**/
+	/** In case the same files are loaded, let's just number them.
+	 *  Takes the smallest number not in use, so an object removed and 
+	 *  added again gets its old id back (and saved scenes/animations still find it). **/
 	int getHashIndex(String hash)
 	{
-		Integer ind = stringIndex.get( hash );		
-		if(ind == null)
+		int ind = 0;
+		while(hashObject.containsKey( Integer.toString( ind ) + "_" + hash ))
 		{
-			ind = 0;			
-		}
-		else
-		{
-			ind++;			
+			ind++;
 		}
 		stringIndex.put( hash, ind );
 		return ind;

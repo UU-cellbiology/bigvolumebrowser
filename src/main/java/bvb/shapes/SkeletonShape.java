@@ -193,9 +193,16 @@ public class SkeletonShape extends MeshShape
 		defineTransparency();
 	}
 	
+	/** true if node colors are shown (the data has them and they are switched on) **/
 	public boolean isNodeColorsUsed()
 	{
 		return ((VisMesh)visRender).isVertexColorUsed();
+	}
+	
+	/** the setting: show node colors when the data has them (on by default) **/
+	public boolean isNodeColorsWanted()
+	{
+		return ((VisMesh)visRender).getUseVertexColors();
 	}
 	
 	@Override
