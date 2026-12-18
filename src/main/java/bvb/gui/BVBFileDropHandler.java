@@ -226,7 +226,7 @@ public class BVBFileDropHandler extends TransferHandler
 	}
 	
 	/** what kind of loader is used for the dropped file/folder **/
-	enum DropKind { ZARR, BDV_XML, H5, SPOTS_TABLE, LAS, PLY, MESH, BIOFORMATS, UNSUPPORTED }
+	enum DropKind { ZARR, BDV_XML, H5, SPOTS_TABLE, LAS, PLY, MESH, SKELETON, BIOFORMATS, UNSUPPORTED }
 	
 	static DropKind classify(final File f)
 	{
@@ -254,6 +254,8 @@ public class BVBFileDropHandler extends TransferHandler
 		case "gltf":
 		case "glb":
 			return DropKind.MESH;
+		case "swc":
+			return DropKind.SKELETON;
 		default:
 			return DropKind.BIOFORMATS;
 		}
@@ -304,6 +306,9 @@ public class BVBFileDropHandler extends TransferHandler
 			break;
 		case MESH:
 			panelShapes.loadMeshFile( f );
+			break;
+		case SKELETON:
+			panelShapes.loadSkeletonFile( f );
 			break;
 		case BIOFORMATS:
 			panelSources.loadBioFormats( f );

@@ -59,6 +59,30 @@ public class SkeletonData
 	
 	/** parentId value for a branch without a parent **/
 	public static final int NO_PARENT = -1;
+	
+	/** colors by type: undefined, soma, axon, basal dendrite, apical dendrite, then custom types **/
+	private static final int[] TYPE_COLORS = new int[] {
+			0xFFA0A0A0, // undefined: gray
+			0xFFFFFFFF, // soma: white
+			0xFF4F9DFF, // axon: blue
+			0xFFFF5A50, // basal dendrite: red
+			0xFFE85AFF, // apical dendrite: magenta
+			0xFFFFD54F, // custom: yellow
+			0xFF4DD0C8, // custom: cyan
+			0xFFFF9F43, // custom: orange
+			0xFF7ED957  // custom: green
+	};
+	
+	/** default ARGB color of a branch type (SWC type), used to color by type **/
+	public static int typeColor(final int type)
+	{
+		if(type < 0)
+			return TYPE_COLORS[0];
+		if(type < TYPE_COLORS.length)
+			return TYPE_COLORS[type];
+		//other custom types cycle through the custom colors
+		return TYPE_COLORS[5 + ( type - 5 ) % ( TYPE_COLORS.length - 5 )];
+	}
 
 	/** one unbranched run of nodes **/
 	public static final class Branch

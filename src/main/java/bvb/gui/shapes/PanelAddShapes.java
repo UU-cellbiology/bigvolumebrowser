@@ -65,12 +65,14 @@ import bvb.gui.NumberField;
 import bvb.io.shapes.GltfImporter;
 import bvb.io.shapes.LASImport;
 import bvb.io.shapes.PLYImport;
+import bvb.io.shapes.SWCImport;
 import bvb.io.shapes.SpotsParser;
 import bvb.io.shapes.WRLParser;
 import bvb.shapes.BasicShape;
 import bvb.shapes.MeshShape;
 import bvb.shapes.MultiMeshShape;
 import bvb.shapes.MultiSpots;
+import bvb.shapes.SkeletonData;
 import bvb.shapes.Spots;
 import bvb.utils.Misc;
 import ij.IJ;
@@ -100,7 +102,7 @@ public class PanelAddShapes extends JPanel
 		icon_path = this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "mesh.png");
 	    tabIcon = new ImageIcon(icon_path);
 	    butMesh = new JButton(tabIcon);
-	    butMesh.setToolTipText("Import meshes");
+	    butMesh.setToolTipText("Import meshes or SWC skeletons");
 	    butMesh.addActionListener( (e)->loadMeshDialog());				
 	    
 	    gbc.insets = new Insets(4,3,4,3);
@@ -369,9 +371,9 @@ public class PanelAddShapes extends JPanel
 	void loadMeshDialog()
 	{
         JFileChooser chooser = new JFileChooser(BVBSettings.lastDir);
-        chooser.setDialogTitle( "Open Mesh Data" );
+        chooser.setDialogTitle( "Open Mesh or Skeleton Data" );
         FileNameExtensionFilter filter = new FileNameExtensionFilter(
-                "Mesh files", "stl", "ply", "wrl", "glb", "gltf");
+                "Mesh and skeleton files", "stl", "ply", "wrl", "glb", "gltf", "swc");
         chooser.setFileFilter(filter);
         
         int returnVal = chooser.showOpenDialog(null);
@@ -382,6 +384,36 @@ public class PanelAddShapes extends JPanel
             Prefs.set( "BVB.lastDir",  BVBSettings.lastDir );
             loadMeshFile( chooser.getSelectedFile() );
         }
+	}
+	
+	/** loads a skeleton (neuron tracing) from an SWC file, in a background thread **/
+	public void loadSkeletonFile(final File file)
+	{
+		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
+		new Thread(() -> {
+			final SWCImport swc = new SWCImport();
+			final SkeletonData data;
+			try
+			{
+				data = swc.read( file.getPath() );
+			}
+			catch ( Exception exc )
+			{
+				IJ.log( "Cannot load SWC file " + file.getPath() + ": " + exc.getMessage() );
+				return;
+			}
+			for(final String warning : swc.getWarnings())
+			{
+				IJ.log( "SWC " + file.getName() + ": " + warning );
+			}
+			if(data.isEmpty())
+			{
+				IJ.log( "SWC file " + file.getPath() + " has no nodes, nothing to show." );
+				return;
+			}
+			IJ.log( "Loaded " + file.getName() + ": " + data.numNodes() + " nodes, " + data.numBranches() + " branches." );
+			bvb.addSkeleton( file.getName(), data, BVBSettings.bFocusOnSourcesOnLoad );
+		}, "BVB SWC import").start();
 	}
 	
 	/** loads mesh file, format is determined by extension (stl, ply, wrl, gltf, glb) **/
@@ -413,6 +445,10 @@ public class PanelAddShapes extends JPanel
 			new Thread(() -> {
 				loadWRLfile( sFilename );
 			}).start();
+			break;
+		//skeletons (neuron tracings)
+		case "swc":
+			loadSkeletonFile( file );
 			break;
 		//Gltf files
 		case "gltf":
