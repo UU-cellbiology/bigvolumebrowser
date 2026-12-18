@@ -41,6 +41,7 @@ import bvb.core.BigVolumeBrowser;
 import bvb.shapes.BasicMeshShape;
 import bvb.shapes.BasicShape;
 import bvb.shapes.BasicSpots;
+import bvb.shapes.SkeletonShape;
 
 public class ShapesPropertiesPanel extends JPanel 
 {
@@ -48,6 +49,7 @@ public class ShapesPropertiesPanel extends JPanel
 	
 	final public SpotsPropertiesPanel panelSpotsProperties;
 	final MeshesPropertiesPanel panelMeshesProperties;
+	final SkeletonPropertiesPanel panelSkeletonProperties;
 	final GeneralPropertiesPanel panelGeneralProperties;
 
 	final JTabbedPane tabPane;
@@ -64,12 +66,15 @@ public class ShapesPropertiesPanel extends JPanel
 		
 		panelMeshesProperties = new MeshesPropertiesPanel(bvb);
 		
+		panelSkeletonProperties = new SkeletonPropertiesPanel(bvb);
+		
 		panelGeneralProperties = new GeneralPropertiesPanel(bvb);
 		
 		tabPane = new JTabbedPane(SwingConstants.TOP);
 		
 		tabPane.addTab( "Spots", panelSpotsProperties );
 		tabPane.addTab( "Mesh", panelMeshesProperties );
+		tabPane.addTab( "Skeleton", panelSkeletonProperties );
 		tabPane.addTab( "General", panelGeneralProperties );
 
 		
@@ -97,6 +102,7 @@ public class ShapesPropertiesPanel extends JPanel
 		
 		boolean bSpotsUpdate = true;
 		boolean bMeshUpdate = true;
+		boolean bSkeletonUpdate = true;
 		final List< BasicShape > shapes = bvb.selectedObjects.getSelectedShapes();
 		for(final BasicShape sh:shapes)
 		{
@@ -112,12 +118,19 @@ public class ShapesPropertiesPanel extends JPanel
 				panelMeshesProperties.updateGUI();
 				bMeshUpdate = false;
 			}
+			if(sh instanceof SkeletonShape && bSkeletonUpdate )
+			{
+				panelSkeletonProperties.updateGUI();
+				bSkeletonUpdate = false;
+			}
 
 		}
 		if(bSpotsUpdate)
 			panelSpotsProperties.setEnabled( false );
 		if(bMeshUpdate)
 			panelMeshesProperties.setEnabled( false );
+		if(bSkeletonUpdate)
+			panelSkeletonProperties.setEnabled( false );
 
 	}
 	

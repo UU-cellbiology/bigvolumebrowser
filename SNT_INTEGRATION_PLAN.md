@@ -96,17 +96,17 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 
 | Item | Status | Notes |
 |---|---|---|
-| 1. Centre lines (one buffer and one draw call per skeleton) | ✅ | `setSkeletonRenderMode(RENDER_LINES)`, `setLineWidth(px)` (`VisSkeletonLines`). One instance per segment, expanded on the GPU into a screen-facing quad with round antialiased ends and joins; one draw call per skeleton, and no tube mesh is built. Node colours, the colour-only recolour, transparency, the shape transform and timepoints were checked in the viewer; clipping and OIT use the same settings as the mesh, but were not checked on screen. Both settings are saved in scenes and can be keyframed. 10k branches / 200k nodes: about 30–40 ms to build and 6.4 MB, against about 140–230 ms and 143 MB for tubes. No GUI switch yet (comes with the properties panel). |
+| 1. Centre lines (one buffer and one draw call per skeleton) | ✅ | `setSkeletonRenderMode(RENDER_LINES)`, `setLineWidth(px)` (`VisSkeletonLines`). One instance per segment, expanded on the GPU into a screen-facing quad with round antialiased ends and joins; one draw call per skeleton, and no tube mesh is built. Node colours, the colour-only recolour, transparency, the shape transform and timepoints were checked in the viewer; clipping and OIT use the same settings as the mesh, but were not checked on screen. Both settings are saved in scenes and can be keyframed. 10k branches / 200k nodes: about 30–40 ms to build and 6.4 MB, against about 140–230 ms and 143 MB for tubes. Switched in the Skeleton tab of Shapes render. |
 | 2. Tubes with per-node radius (rotation-minimising frames), spheres at junctions and tips, VisMesh shading modes | ✅ | `SkeletonMeshBuilder`. One mesh per skeleton. Tube sides, radius scale, use radii and default radius are settable. |
 | 3. Nodes as `VisSpots` | ✅ | `setShowNodes(true)`, `setNodeScale(k)`: a shaded sphere (with sphere depth) at every node, diameter = 2 × node radius × k (default 1.5, so they show outside the tubes). In tubes and lines mode. Node colours or the shape colour; follows `recolorSkeleton`, opacity, clipping, transform and timepoints. Changing node settings does not rebuild the tubes. Both settings are saved in scenes and can be keyframed. No colour-by-value yet (comes with item 4). Fixed in `VisSpots` along the way: GPU buffers were never freed (`releaseGPU` added, also for spots shapes), and changing colours after the first upload wrote them to the wrong attribute. |
 | 4. Colour by value (LUT, min/max, gamma) and a palette by SWC type | 🟡 | Per-vertex ARGB is supported in `VisMesh`. The type palette (`SkeletonData.typeColor`) is applied at import (SWC, and SNT paths without their own colour). No LUT, and no switching colour mode after loading. |
-| 5. Skeleton properties panel | ⬜ | The mesh panel works. With node colours, its colour picker only sets opacity. |
+| 5. Skeleton properties panel | ✅ | "Skeleton" tab in Shapes render (`SkeletonPropertiesPanel`): render (tubes or lines), node colours, radius scale, use radii, default radius (0 = auto), tube sides, line width, nodes and node scale. Works on all selected skeletons, highlights settings that differ, greys out what does not apply (sides for lines, line width for tubes, scale without nodes). Changes run on a background thread in order, so a mesh rebuild does not block the UI. Colour and surface stay in the Mesh tab; with node colours, its colour picker only sets opacity. No colour mode (by type or value) yet. |
 | Clipping, shape transform, OIT, timepoints | ✅ | Come from `MeshShape` / `VisMesh`; the line and node renderers copy the mesh's clip and transform settings every frame |
 | Large coordinates (about 20,000–40,000 µm) | ✅ | Tested. Positions are computed in double precision and uploaded as floats. |
 
 **Performance so far** (synthetic 10k branches, 200k nodes): tubes build in about 140–230 ms and take 2.5M vertices (143 MB); about a third of those vertices are spheres, so cheaper end caps would help. Lines build in about 30–40 ms and take 6.4 MB, so they are the fallback for very large scenes. Not yet measured with a real MouseLight axon or a scene of about 100 real trees.
 
-**Done when:** the large-axon and 100-tree scenes stay interactive in tube mode and look right against the volume. **Not yet measured.** Lines mode and node spheres are done, but have no GUI switch yet (they come with the properties panel, item 5).
+**Done when:** the large-axon and 100-tree scenes stay interactive in tube mode and look right against the volume. **Not yet measured.** Lines mode and node spheres can be switched in the Skeleton tab.
 
 ## Phase 3: hosted-mode API
 
@@ -156,7 +156,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 
 Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 tubes, centre lines and node spheres; Phase 3 thread-safe add/replace/remove, close notification, transient skeleton and colour-only recolour.
 
-1. **Skeleton properties panel** (Phase 2.5): render mode (tubes or lines), line width, radius scale, use radii, tube sides, show nodes and node scale, node colours on/off. Right now lines and nodes can only be switched on from code or a saved scene.
+1. ~~Skeleton properties panel~~ (done, Phase 2.5).
 2. **Colour by type or value** (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes.
 3. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Measure tubes against lines on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
 4. **Rest of Phase 3:** per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`, blocking BVB restart while tracing.
