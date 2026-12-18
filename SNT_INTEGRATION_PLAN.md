@@ -32,7 +32,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 - **Undo** stays in SNT.
 - **Time-lapse:** one skeleton per timepoint.
 - **Releases:** SNT pins a released BVB version as an optional runtime dependency.
-- **Restart while tracing** (18 Dec 2026, BVB side): transient skeletons do not survive a BVB restart. Restarts come from the BVV properties panel and will be blocked while tracing instead.
+- **Restart while tracing** (18 Dec 2026, BVB side): transient skeletons do not survive a BVB restart. Restarts come from the BVV properties panel and are blocked while tracing instead (`BVBHost.getRestartBlockReason()`).
 
 Changes from the draft that follow from these decisions:
 
@@ -115,9 +115,9 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 | Add, replace and remove skeleton; thread-safe | ✅ | Beyond the draft. Covers SNT's sciview-style sync. |
 | Close notification | ✅ | `Listener.bvbClosed()` and `isClosed()`. The restart's old window is ignored. |
 | Shape removal in general (`removeShape(s)`, frees GPU memory) | ✅ | BVB had no removal before |
-| Launch hook `BVBHost` (cards, behaviours, key bindings, hiding panels, events) | ⬜ | Only the existing `Listener` (restart and close) |
-| Events: timepoint and view changes, shape removed by the user | ⬜ | See "BVB → SNT: events and who owns what" below |
-| Block BVB restart while tracing | ⬜ | Decided 18 Dec 2026: no restart support for transient skeletons. Restarts are triggered by changes in the BVV properties panel; the host (or BVB, while a transient skeleton exists) blocks them during tracing. |
+| Launch hook `BVBHost` (cards, behaviours, key bindings, hiding panels, events) | ✅ | `bvb.startBVB(title, host)` or `bvb.addBVBHost(host)`. `BVBHost.install(bvb)` runs on the Swing thread when BVB starts and again after every restart (a restart builds a new window, so the host's UI must be re-added). Helpers: `addCard`, `removeCard`, `setCardExpanded` (BVB card names in `BVBCards.CARD_*`), `getKeybindings`, `getTriggerbindings`. A host is also a `Listener`. Example: `Example008Host` (own card, ctrl T binding, hides Add volumes). |
+| Events: timepoint and view changes, shape removed by the user | 🟡 | `BVBHost.timePointChanged(t)`, `viewChanged(transform copy)`. Shape removed by the user: skipped for now (18 Dec 2026), the user cannot remove shapes in BVB yet. See "BVB → SNT: events and who owns what" below. |
+| Block BVB restart while tracing | ✅ | `BVBHost.getRestartBlockReason()`: non-null blocks it. `restartBVV()` then does nothing and returns false, and the BVV settings dialog (F10) shows the reason instead of opening. Decided 18 Dec 2026: no restart support for transient skeletons, so the host blocks restarts while tracing. |
 | Per-branch edits (`setBranch`, `removeBranch`, `setBranchColors`, visibility, highlight) | ⬜ | `replaceSkeleton` rebuilds the whole mesh (0.4 ms for a 300-node path) |
 | Colour-only fast path (no geometry rebuild) | ✅ | `recolorSkeleton(h, Map<branchId, argb[]>)` (also `SkeletonShape.setBranchColors`, `setBranchColor`, `SkeletonData.withBranchColors`). The mesh builder records which vertices belong to which branch node, so a recolour only refills the colour buffer and uploads it with `glBufferSubData`. Gives the same colours as a full rebuild (tested). 10k branches / 2.5M vertices: 14 ms on the CPU, versus 100 ms for a rebuild. Recolour of 8,160 branches twice a second in `Example007Tracing`: 10–14 ms per call. |
 | Transient skeleton (drawn on top, not in the table, not saved) | ✅ | `addTransientSkeleton(data)`. Kept outside the shapes list, so it is not in the table, data panel or scene files. Drawn in a last pass after the transparent shapes, with the depth buffer cleared, so it shows over volumes and shapes (and is depth tested only against itself and other transient skeletons). `replaceSkeleton`, `recolorSkeleton` and `removeSkeleton` work on it. BVB restart with a transient skeleton is not supported and not tested: restarts come from the BVV properties panel, and will be blocked while tracing is in progress (see below). Growing path at 30 Hz: 0.3–0.6 ms per replace. |
@@ -139,10 +139,10 @@ SNT depends on BVB, never the other way round. Calls back from BVB to SNT go thr
 | Event | Why | Status |
 |---|---|---|
 | BVB closed, BVB restarted | SNT drops or re-adds its handles | ✅ `Listener.bvbClosed()`, `bvbRestarted()` |
-| Shape removed by the user | Otherwise SNT keeps a dead handle and re-adds the skeleton on the next sync. All removals go through `bvb.removeShapes`, so it is a one-place hook. | ⬜ |
+| Shape removed by the user | Otherwise SNT keeps a dead handle and re-adds the skeleton on the next sync. All removals go through `bvb.removeShapes`, so it is a one-place hook. | ⏸ Skipped for now: BVB has no way for the user to remove shapes yet |
 | Pick: skeleton, branch id, node (and volume point) | Click a branch in BVB, select the path in SNT (Phase 4) | ⬜ |
-| Timepoint changed | SNT's frame follows BVB's slider | ⬜ |
-| View changed | Only if SNT needs it | ⬜ |
+| Timepoint changed | SNT's frame follows BVB's slider | ✅ `BVBHost.timePointChanged` |
+| View changed | Only if SNT needs it | ✅ `BVBHost.viewChanged` (every frame while dragging) |
 | Display setting changed (shape, property name, new value) | Only if SNT shows or saves the style. One generic event covers every setting, using the names already in `PropertyRegistry` (`skel_renderMode`, `skel_lineWidth`, …). Needs a central place where panels change settings; today they call the setters directly. | ⬜ |
 
 **Rules**
@@ -180,12 +180,12 @@ SNT depends on BVB, never the other way round. Calls back from BVB to SNT go thr
 
 ## Suggested next steps
 
-Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 tubes, centre lines and node spheres; Phase 3 thread-safe add/replace/remove, close notification, transient skeleton and colour-only recolour.
+Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 tubes, centre lines and node spheres; Phase 3 thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block.
 
 1. ~~Skeleton properties panel~~ (done, Phase 2.5).
 2. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Measure tubes against lines on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
-3. **Rest of Phase 3:** per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`, blocking BVB restart while tracing.
-4. **Picking** (Phase 4) and **`BVBHost`** with the BVB → SNT events (Phase 3), which SNT's interactive tracing depends on. Agree the ownership split with Tiago first; "shape removed by the user" is the quickest and most useful event to start with.
+3. **Rest of Phase 3:** per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`.
+4. **Picking** (Phase 4), which SNT's interactive tracing depends on; ~~`BVBHost`~~ done, with timepoint and view events and the restart block. Agree the ownership split with Tiago; "shape removed by the user" waits until BVB lets the user remove shapes.
 5. When Tiago is ready to try it: push the branch, or he installs it locally (`mvn install`), to start the SNT side (Phase 5).
 
 **Later, optional:** colour by type or value (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes. Decided 18 Dec 2026 to leave it for much later; SNT can already colour paths itself and send ARGB.

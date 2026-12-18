@@ -185,6 +185,14 @@ public class BVBActions
 	{
 		if( bvb.getInputLock() )
 			return;
+		//changing these settings may restart BVB, a host can block it (for example while tracing)
+		final String sBlocked = bvb.getRestartBlockReason();
+		if(sBlocked != null)
+		{
+			JOptionPane.showMessageDialog( null, "BVV rendering settings cannot be changed now:\n" + sBlocked, 
+					"BVV settings", JOptionPane.INFORMATION_MESSAGE );
+			return;
+		}
 		JPanel pViewSettings = new JPanel(new GridBagLayout());
 		
 		GridBagConstraints gbcTitle = new GridBagConstraints();

@@ -33,6 +33,7 @@ import com.formdev.flatlaf.FlatLaf;
 import com.jogamp.opengl.GL3;
 
 import java.awt.Color;
+import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
@@ -43,6 +44,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+
+import java.lang.reflect.InvocationTargetException;
 
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
@@ -68,6 +71,9 @@ import mpicbg.spim.data.generic.sequence.BasicViewSetup;
 import spimdata.util.Displaysettings;
 
 import ij.IJ;
+
+import org.scijava.ui.behaviour.util.InputActionBindings;
+import org.scijava.ui.behaviour.util.TriggerBehaviourBindings;
 import ij.ImageJ;
 import ij.ImagePlus;
 import ij.plugin.PlugIn;
@@ -186,6 +192,9 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	
 	final private List< Listener > listeners = new CopyOnWriteArrayList<>();
 	
+	/** programs embedding BVB, see {@link BVBHost} **/
+	final private List< BVBHost > hosts = new CopyOnWriteArrayList<>();
+	
 	/** true after the BVB window was closed (by the user or by {@link #shutDownAll()}) **/
 	private volatile boolean bClosed = false;
 	
@@ -244,6 +253,20 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		
 	}
 	
+	/** 
+	 * Starts BVB with a host (a program embedding it, see {@link BVBHost}): 
+	 * the host's {@link BVBHost#install(BigVolumeBrowser)} runs once BVB's UI is in place.
+	 */
+	public void startBVB(final String BVVFrameTitle_, final BVBHost host)
+	{
+		if(host != null)
+		{
+			hosts.add( host );
+			listeners.add( host );
+		}
+		startBVB( BVVFrameTitle_ );
+	}
+	
 	public void startBVB(String BVVFrameTitle_)
 	{
 		//switch to FlatLaf theme		
@@ -299,6 +322,8 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			}
 			bvvFrame.getSplitPanel().setDividerLocation( 400 );
 			bvvViewer.timePointListeners().add( this );
+			for(final BVBHost host : hosts)
+				installHost( host );
 		}
 		propertyRegistry.bindBVB( this );
 		if(BVBSettings.bFirstStart)
@@ -336,6 +361,11 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		bvvHandle = ( BvvHandleFrame ) bvv.getBvvHandle();
 		
 		bvvViewer = bvvHandle.getViewerPanel();
+		bvvViewer.transformListeners().add( t -> 
+		{
+			for(final BVBHost host : hosts)
+				host.viewChanged( t.copy() );
+		});
 
 		bgQuad.bindBVV( bvvViewer );
 		renderSorter = new RenderSorter(this);
@@ -979,6 +1009,8 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	@Override
 	public void timePointChanged( int timePointIndex )
 	{
+		for(final BVBHost host : hosts)
+			host.timePointChanged( timePointIndex );
 		updateSceneRender();
 		
 		//in case the scale changed (for BDV XML)
@@ -1014,9 +1046,18 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		}
 	}
 	
-	/** restarts BVV. Main purpose is to update rendering parameters. **/
-	public void restartBVV()
+	/** 
+	 * Restarts BVV. Main purpose is to update rendering parameters. 
+	 * Does nothing (and returns false) if a host blocks restarts, see {@link BVBHost#getRestartBlockReason()}.
+	 */
+	public boolean restartBVV()
 	{
+		final String sBlocked = getRestartBlockReason();
+		if(sBlocked != null)
+		{
+			IJ.log( "BVB restart blocked: " + sBlocked );
+			return false;
+		}
 		
 		//save Bvv window location and view
 		final BVVWindowState bvvWindowState = new BVVWindowState(this);
@@ -1103,9 +1144,14 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		
 		bvvViewer.state().setNumTimepoints( nTPNumber );
 		
+		//hosts add their UI again (new window and cards)
+		for(final BVBHost host : hosts)
+			installHost( host );
+		
 		//notify listener that BVB finished restarting
 		for(Listener l : listeners)
 			l.bvbRestarted();
+		return true;
 	}
 	
 	void updateSpimDataInfo()
@@ -1132,6 +1178,99 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	public List<BvvStackSource<?> > getBVVSourcesList(final AbstractSpimData<?> spimData)
 	{
 		return spimDataToBVVSourceList.get( spimData );
+	}
+	
+	/** 
+	 * Adds a host (a program embedding BVB, see {@link BVBHost}). It also gets the {@link Listener} calls.
+	 * If BVB is running, the host's UI is installed now. 
+	 */
+	public void addBVBHost(final BVBHost host)
+	{
+		if(host == null || hosts.contains( host ))
+			return;
+		hosts.add( host );
+		listeners.add( host );
+		if(bvbCards != null && !bClosed)
+			installHost( host );
+	}
+	
+	public void removeBVBHost(final BVBHost host)
+	{
+		hosts.remove( host );
+		listeners.remove( host );
+	}
+	
+	/** null if BVB may restart now, otherwise the first host's reason to block it **/
+	public String getRestartBlockReason()
+	{
+		for(final BVBHost host : hosts)
+		{
+			final String reason = host.getRestartBlockReason();
+			if(reason != null)
+				return reason;
+		}
+		return null;
+	}
+	
+	/** runs the host's install on the Swing thread; a failing host does not break BVB **/
+	private void installHost(final BVBHost host)
+	{
+		final Runnable install = () ->
+		{
+			try
+			{
+				host.install( this );
+			}
+			catch(final Exception exc)
+			{
+				IJ.log( "BVB: host UI install failed: " + exc );
+				exc.printStackTrace();
+			}
+		};
+		if(SwingUtilities.isEventDispatchThread())
+		{
+			install.run();
+		}
+		else
+		{
+			try
+			{
+				SwingUtilities.invokeAndWait( install );
+			}
+			catch ( InterruptedException | InvocationTargetException exc )
+			{
+				IJ.log( "BVB: host UI install failed: " + exc );
+			}
+		}
+	}
+	
+	/** adds a card (collapsible panel) at the end of the side panel. For hosts, see {@link BVBHost#install}. **/
+	public void addCard(final String name, final JComponent panel, final boolean bExpanded)
+	{
+		bvvFrame.getCardPanel().addCard( name, panel, bExpanded, new Insets( 0, 0, 0, 0 ) );
+	}
+	
+	/** removes a card from the side panel, names of BVB's own cards are in {@link BVBCards} **/
+	public void removeCard(final String name)
+	{
+		bvvFrame.getCardPanel().removeCard( name );
+	}
+	
+	public void setCardExpanded(final String name, final boolean bExpanded)
+	{
+		bvvFrame.getCardPanel().setCardExpanded( name, bExpanded );
+	}
+	
+	/** key bindings of the viewer: install host actions here (ui-behaviour {@code Actions.install}) **/
+	public InputActionBindings getKeybindings()
+	{
+		return bvvHandle.getKeybindings();
+	}
+	
+	/** mouse behaviours of the viewer: install host behaviours here (ui-behaviour {@code Behaviours.install}) **/
+	public TriggerBehaviourBindings getTriggerbindings()
+	{
+		return bvvHandle.getTriggerbindings();
 	}
 	
 	public void addBVBListener(Listener l) 
