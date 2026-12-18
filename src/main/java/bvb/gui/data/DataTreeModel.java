@@ -47,6 +47,7 @@ import bvb.registry.ObjectHashStorage;
 import bvb.shapes.BasicMeshShape;
 import bvb.shapes.BasicShape;
 import bvb.shapes.BasicSpots;
+import bvb.shapes.SkeletonShape;
 import bvvpg.vistools.BvvStackSource;
 import mpicbg.spim.data.generic.AbstractSpimData;
 
@@ -81,6 +82,8 @@ public class DataTreeModel implements TreeModel
 	final ImageIcon iconMeshColor;
 	
 	final ImageIcon iconSpots;
+	
+	final ImageIcon iconSkeleton;
 
 	public DataTreeModel()
 	{
@@ -100,6 +103,7 @@ public class DataTreeModel implements TreeModel
 		iconShapeGroup = new ImageIcon(this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "shapes-small.png"));
 		iconMeshColor = new ImageIcon(this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "mesh-small.png"));
 		iconSpots = new ImageIcon(this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "spots-small.png"));
+		iconSkeleton = new ImageIcon(this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "skeleton-small.png"));
 
 	}
 	
@@ -157,7 +161,11 @@ public class DataTreeModel implements TreeModel
 		{
 			final DataTreeNode shNode = new DataTreeNode(this, sh);
 			shNode.setDescription( sh.toString() );
-			if(sh instanceof BasicMeshShape)
+			if(sh instanceof SkeletonShape)
+			{
+				shNode.setIcon( iconSkeleton );
+			}
+			else if(sh instanceof BasicMeshShape)
 			{
 				shNode.setIcon( iconMeshColor );
 			}
