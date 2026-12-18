@@ -662,7 +662,7 @@ public class PanelAddShapes extends JPanel
 					GridBagConstraints gbc = new GridBagConstraints();
 					String[] sOptions = { "Group meshes into single object", "Each mesh separately" };
 					JComboBox<String> cbMultiMesh = new JComboBox<>(sOptions);
-					cbMultiMesh.setSelectedIndex(Prefs.get( "BVB.bGroupMesGLT", true) ? 0 : 1);
+					cbMultiMesh.setSelectedIndex(Prefs.get( "BVB.bGroupMeshGLT", true) ? 0 : 1);
 					gbc.gridx = 0;
 					gbc.gridy = 0;	
 					GBCHelper.alighLoose(gbc);
@@ -676,7 +676,7 @@ public class PanelAddShapes extends JPanel
 					if (reply == JOptionPane.OK_OPTION) 
 					{
 						bGroupMesh = cbMultiMesh.getSelectedIndex() == 0;
-						Prefs.set( "BVB.BVB.bGroupMesGLT", bGroupMesh);
+						Prefs.set( "BVB.bGroupMeshGLT", bGroupMesh);
 						
 					}
 					else
@@ -726,7 +726,7 @@ public class PanelAddShapes extends JPanel
 		if (reply == JOptionPane.OK_OPTION) 
 		{
 			bGroupMesh = cbMultiMesh.getSelectedIndex() == 0;
-			Prefs.set( "BVB.BVB.bGroupMeshColorWRL", bGroupMesh);
+			Prefs.set( "BVB.bGroupMeshColorWRL", bGroupMesh);
 			
 		}
 		else
