@@ -307,6 +307,32 @@ public class VisMesh extends AbstractClipTransformVis
 		initialized = false;
 	}
 	
+	/** 
+	 * Replaces the vertex colors of the current mesh (same number of vertices), 
+	 * without uploading the geometry again. The mesh must have vertex colors already
+	 * (see {@link #setMeshData}). Must be called from the rendering thread.
+	 */
+	public void updateVertexColors(final GL3 gl, final ByteBuffer vertexColorsRGBA)
+	{
+		if(vertexColors == null)
+		{
+			throw new IllegalStateException("The mesh has no vertex colors, use setMeshData.");
+		}
+		if(vertexColorsRGBA == null || vertexColorsRGBA.limit() != vertexColors.limit())
+		{
+			throw new IllegalArgumentException("Vertex colors buffer must hold 4 bytes per vertex of the current mesh.");
+		}
+		vertexColors = vertexColorsRGBA;
+		if(initialized && bBuffersGenerated)
+		{
+			final ByteBuffer colors = vertexColors.duplicate();
+			colors.rewind();
+			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, gpuBuffers[ 4 ] );
+			gl.glBufferSubData( GL.GL_ARRAY_BUFFER, 0, colors.limit(), colors );
+			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, 0 );
+		}
+	}
+	
 	public boolean hasVertexColors()
 	{
 		return vertexColors != null;

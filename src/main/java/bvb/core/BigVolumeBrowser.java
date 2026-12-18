@@ -215,6 +215,9 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	//final public Queue<BasicShape> shapes = new ConcurrentLinkedQueue<>();
 	public List<BasicShape> shapes = Collections.synchronizedList(new ArrayList<>());
 	
+	/** transient skeletons: drawn on top of everything, not listed in the UI, not saved **/
+	final List<SkeletonShape> transientShapes = new CopyOnWriteArrayList<>();
+	
 	//DEBUG VISUALIZATION
 	ArrayList<VisPolyLineAA> helpLines = new ArrayList<>();
 	ArrayList<VolumeBox> helpBoxes = new ArrayList<>();
@@ -690,6 +693,19 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	public void removeShapes(final Collection<? extends BasicShape> shapesToRemove)
 	{
 		final ArrayList<BasicShape> toRemove = new ArrayList<>(shapesToRemove);
+		//transient skeletons are not in the UI
+		for(final BasicShape sh : shapesToRemove)
+		{
+			if(sh instanceof SkeletonShape && transientShapes.remove( sh ))
+			{
+				toRemove.remove( sh );
+				shapesToRelease.add( sh );
+				if(bvvViewer != null)
+				{
+					repaintBVV();
+				}
+			}
+		}
 		if(toRemove.isEmpty())
 			return;
 		//on the EDT, so it is ordered with addSkeleton/addShapes calls queued before
@@ -766,10 +782,49 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		}
 	}
 	
-	/** removes a skeleton added with {@link #addSkeleton}. Can be called from any thread. **/
+	/** removes a skeleton added with {@link #addSkeleton} or {@link #addTransientSkeleton}. 
+	 * Can be called from any thread. **/
 	public void removeSkeleton(final SkeletonShape skeleton)
 	{
 		removeShape( skeleton );
+	}
+	
+	/**
+	 * Changes the colors of some branches of a skeleton, without rebuilding its mesh.
+	 * Use it to recolor many branches at once (for example, color by a measurement).
+	 * <p>
+	 * Can be called from any thread. Shown at the next repaint.
+	 * 
+	 * @param colors branch id → ARGB: one value for the whole branch, one per node, 
+	 * or null to use the shape color for that branch. Ids not in the skeleton are ignored.
+	 */
+	public void recolorSkeleton(final SkeletonShape skeleton, final Map<Integer, int[]> colors)
+	{
+		skeleton.setBranchColors( colors );
+		if(bvvViewer != null)
+		{
+			repaintBVV();
+		}
+	}
+	
+	/**
+	 * Adds a transient skeleton, for example the path being traced right now.
+	 * It is drawn on top of volumes and other shapes, is not listed in the shapes table 
+	 * or the data panel, and is not saved in scenes.
+	 * Update it with {@link #replaceSkeleton} and {@link #recolorSkeleton}, 
+	 * remove it with {@link #removeSkeleton}.
+	 * <p>
+	 * Can be called from any thread. The mesh is built on the calling thread.
+	 */
+	public SkeletonShape addTransientSkeleton(final SkeletonData data)
+	{
+		final SkeletonShape skeleton = new SkeletonShape( data, "transient" );
+		transientShapes.add( skeleton );
+		if(bvvViewer != null)
+		{
+			repaintBVV();
+		}
+		return skeleton;
 	}
 	
 	/** true after the BVB window was closed **/
@@ -797,7 +852,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		BasicShape removed;
 		while((removed = shapesToRelease.poll()) != null)
 		{
-			if(!shapes.contains( removed ))
+			if(!shapes.contains( removed ) && !transientShapes.contains( removed ))
 			{
 				removed.releaseGPU( gl );
 			}
@@ -838,6 +893,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	public void renderTransparent(final GL3 gl, final RenderData data, final OffScreenFrameBufferWithDepth sceneVolBuffer)
 	{
 		renderSorter.drawTransparent(gl, sceneVolBuffer);
+		renderSorter.drawOnTop( gl, transientShapes );
 //		//get viewport size and transform matrices 
 //		int [] screen_size = new int [] {(int)data.getScreenWidth(), (int) data.getScreenHeight()};
 //		final Matrix4f pvm = new Matrix4f( data.getPv() );
@@ -996,6 +1052,12 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		for(AbstractSpimData<?> spimData:spimDataAll)
 		{
 			addSpimData(spimData, spimDataToInfo.get( spimData ));
+		}
+		
+		//new GL context for transient skeletons too
+		for(final SkeletonShape shape : transientShapes)
+		{
+			shape.reload();
 		}
 		
 		//put back shapes

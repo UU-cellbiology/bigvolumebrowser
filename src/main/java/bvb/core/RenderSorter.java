@@ -210,6 +210,29 @@ public class RenderSorter
 		gl.glEnable( GL_DEPTH_TEST );
 	}
 	
+	/** 
+	 * Draws shapes on top of everything drawn so far (they are only depth tested against each other).
+	 * Called last, into the final frame buffer.
+	 */
+	public void drawOnTop(final GL3 gl, final List<? extends BasicShape> shapes)
+	{
+		if(shapes.isEmpty())
+			return;
+		gl.glDepthMask( true );
+		gl.glClear( GL.GL_DEPTH_BUFFER_BIT );
+		gl.glEnable( GL.GL_DEPTH_TEST );
+		gl.glDepthFunc( GL.GL_LESS );
+		gl.glEnable( GL.GL_BLEND );
+		gl.glBlendFunc( GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA );
+		for(final BasicShape sh : shapes)
+		{
+			if(sh.isVisible())
+			{
+				sh.draw( gl, pvm, vm, screen_size, nTimePoint, sh.isTransparent() ? AlphaType.ALPHA_OVER : AlphaType.OPAQUE );
+			}
+		}
+	}
+	
 	public void sort()
 	{
 		// shapes can be added or removed from other threads,

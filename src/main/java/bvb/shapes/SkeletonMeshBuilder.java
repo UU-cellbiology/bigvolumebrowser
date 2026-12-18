@@ -33,6 +33,7 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import net.imglib2.FinalRealInterval;
 import net.imglib2.RealInterval;
@@ -59,13 +60,133 @@ final class SkeletonMeshBuilder
 		/** true if some node colors are transparent **/
 		final boolean bTransparentNodes;
 		
-		Geometry(final BufferMesh mesh, final ByteBuffer colors, final RealInterval bounds, final boolean bTransparentNodes)
+		/** which vertices belong to which branch node, to recolor without a rebuild **/
+		final ColorLayout layout;
+		
+		Geometry(final BufferMesh mesh, final ByteBuffer colors, final RealInterval bounds, final boolean bTransparentNodes, final ColorLayout layout)
 		{
 			this.mesh = mesh;
 			this.colors = colors;
 			this.bounds = bounds;
 			this.bTransparentNodes = bTransparentNodes;
+			this.layout = layout;
 		}
+	}
+	
+	/** 
+	 * Vertex order of a built mesh: for each run (branch) the tube rings, one per run node,
+	 * then a sphere at the first and at the last run node (a single-node run has one sphere).
+	 * Each run node points to the branch node that gives its color.
+	 */
+	static final class ColorLayout
+	{
+		final int nSides;
+		final int nSphereVerts;
+		final int nVerts;
+		/** branch id of each run **/
+		final int[] runBranch;
+		/** start of each run in src (length = runs + 1) **/
+		final int[] runStart;
+		/** branch node index of each run node **/
+		final int[] src;
+		
+		ColorLayout(final int nSides, final int nSphereVerts, final int nVerts, final List<Run> runs)
+		{
+			this.nSides = nSides;
+			this.nSphereVerts = nSphereVerts;
+			this.nVerts = nVerts;
+			runBranch = new int[runs.size()];
+			runStart = new int[runs.size() + 1];
+			int total = 0;
+			for(int i = 0; i < runs.size(); i++)
+			{
+				runBranch[i] = runs.get( i ).branchId;
+				runStart[i] = total;
+				total += runs.get( i ).n;
+			}
+			runStart[runs.size()] = total;
+			src = new int[total];
+			for(int i = 0; i < runs.size(); i++)
+			{
+				System.arraycopy( runs.get( i ).src, 0, src, runStart[i], runs.get( i ).n );
+			}
+		}
+	}
+	
+	/** vertex colors (RGBA bytes) and whether some are transparent **/
+	static final class Colors
+	{
+		final ByteBuffer rgba;
+		final boolean bTransparent;
+		
+		Colors(final ByteBuffer rgba, final boolean bTransparent)
+		{
+			this.rgba = rgba;
+			this.bTransparent = bTransparent;
+		}
+	}
+	
+	/** 
+	 * Vertex colors of a mesh built with the given layout, from the node colors of data
+	 * (which must have the same branches and node counts as the data the mesh was built from).
+	 * Returns null if the data has no colors.
+	 */
+	static Colors fillColors(final SkeletonData data, final ColorLayout layout, final int defaultARGB)
+	{
+		if(!data.hasColors())
+			return null;
+		final byte[] out = new byte[layout.nVerts * 4];
+		boolean bTransparent = false;
+		int v = 0;
+		for(int r = 0; r < layout.runBranch.length; r++)
+		{
+			final Branch br = data.getBranch( layout.runBranch[r] );
+			final int start = layout.runStart[r];
+			final int n = layout.runStart[r + 1] - start;
+			if(br == null)
+				throw new IllegalArgumentException("Branch " + layout.runBranch[r] + " is missing, cannot recolor.");
+			final int cFirst = br.argb( layout.src[start], defaultARGB );
+			if(n == 1)
+			{
+				v = fill( out, v, layout.nSphereVerts, cFirst );
+			}
+			else
+			{
+				for(int i = 0; i < n; i++)
+					v = fill( out, v, layout.nSides, br.argb( layout.src[start + i], defaultARGB ) );
+				v = fill( out, v, layout.nSphereVerts, cFirst );
+				v = fill( out, v, layout.nSphereVerts, br.argb( layout.src[start + n - 1], defaultARGB ) );
+			}
+		}
+		if(v != layout.nVerts)
+			throw new IllegalStateException("Color layout does not match the mesh.");
+		for(int i = 3; i < out.length; i += 4)
+		{
+			if(( out[i] & 0xFF ) < BasicShape.TRANSPARENCY_THRESHOLD)
+			{
+				bTransparent = true;
+				break;
+			}
+		}
+		return new Colors( ByteBuffer.wrap( out ), bTransparent );
+	}
+	
+	/** writes nVerts vertices of one color, returns the next vertex **/
+	private static int fill(final byte[] out, final int v0, final int nVerts, final int argb)
+	{
+		final byte r = (byte) ( ( argb >> 16 ) & 0xFF );
+		final byte g = (byte) ( ( argb >> 8 ) & 0xFF );
+		final byte b = (byte) ( argb & 0xFF );
+		final byte a = (byte) ( ( argb >>> 24 ) & 0xFF );
+		for(int v = v0; v < v0 + nVerts; v++)
+		{
+			final int j = v * 4;
+			out[j] = r;
+			out[j + 1] = g;
+			out[j + 2] = b;
+			out[j + 3] = a;
+		}
+		return v0 + nVerts;
 	}
 	
 	/** build parameters **/
@@ -98,19 +219,21 @@ final class SkeletonMeshBuilder
 		}
 	}
 	
-	/** preprocessed branch: positions, radii and colors per node **/
-	private static final class Run
+	/** preprocessed branch: positions and radii per node, and the branch node giving each node's color **/
+	static final class Run
 	{
+		final int branchId;
 		final double[] p;
 		final double[] r;
-		final int[] c;
+		final int[] src;
 		final int n;
 		
-		Run(final double[] p, final double[] r, final int[] c, final int n)
+		Run(final int branchId, final double[] p, final double[] r, final int[] src, final int n)
 		{
+			this.branchId = branchId;
 			this.p = p;
 			this.r = r;
-			this.c = c;
+			this.src = src;
 			this.n = n;
 		}
 	}
@@ -127,8 +250,6 @@ final class SkeletonMeshBuilder
 		final double defaultR = Double.isNaN( params.defaultRadius ) || params.defaultRadius <= 0 
 				? autoRadius( data, params.bUseRadii ) : params.defaultRadius;
 
-		final boolean bColors = data.hasColors();
-		
 		//preprocess branches
 		final ArrayList<Run> runs = new ArrayList<>(data.numBranches());
 		for(final Branch br : data.branches())
@@ -156,7 +277,7 @@ final class SkeletonMeshBuilder
 		{
 			throw new IllegalArgumentException("Skeleton is too large to build one mesh (" + nVerts + " vertices).");
 		}
-		final MeshArrays out = new MeshArrays((int)nVerts, (int)nTris, bColors);
+		final MeshArrays out = new MeshArrays((int)nVerts, (int)nTris);
 		final double[] sphereUnit = unitSphere( nStacks, nSides );
 		
 		for(final Run run : runs)
@@ -183,7 +304,9 @@ final class SkeletonMeshBuilder
 		final RealInterval bounds = out.nV > 0 
 				? new FinalRealInterval( out.min, out.max ) 
 				: new FinalRealInterval( new double[3], new double[3] );
-		return new Geometry(mesh, bColors ? ByteBuffer.wrap( out.colors ) : null, bounds, out.bTransparent);
+		final ColorLayout layout = new ColorLayout( nSides, nSphereVerts, out.nV, runs );
+		final Colors colors = fillColors( data, layout, params.defaultARGB );
+		return new Geometry(mesh, colors == null ? null : colors.rgba, bounds, colors != null && colors.bTransparent, layout);
 	}
 	
 	private static Run makeRun(final SkeletonData data, final Branch br, final Params params, final double defaultR)
@@ -210,7 +333,7 @@ final class SkeletonMeshBuilder
 		final int nMax = nNodes + (bPrepend ? 1 : 0);
 		final double[] p = new double[nMax * 3];
 		final double[] r = new double[nMax];
-		final int[] c = new int[nMax];
+		final int[] src = new int[nMax];
 		int n = 0;
 		if(bPrepend)
 		{
@@ -218,7 +341,7 @@ final class SkeletonMeshBuilder
 			p[1] = parentPos[1];
 			p[2] = parentPos[2];
 			r[0] = nodeRadius( br, 0, params, defaultR );
-			c[0] = br.argb( 0, params.defaultARGB );
+			src[0] = 0;
 			n = 1;
 		}
 		for(int i = 0; i < nNodes; i++)
@@ -242,10 +365,10 @@ final class SkeletonMeshBuilder
 			p[n * 3 + 1] = br.y( i );
 			p[n * 3 + 2] = br.z( i );
 			r[n] = ri;
-			c[n] = br.argb( i, params.defaultARGB );
+			src[n] = i;
 			n++;
 		}
-		return new Run(p, r, c, n);
+		return new Run(br.getId(), p, r, src, n);
 	}
 	
 	private static double nodeRadius(final Branch br, final int i, final Params params, final double defaultR)
@@ -343,11 +466,10 @@ final class SkeletonMeshBuilder
 		final double cy = run.p[node * 3 + 1];
 		final double cz = run.p[node * 3 + 2];
 		final double rad = run.r[node];
-		final int color = run.c[node];
 		for(int k = 0; k < unit.length; k += 3)
 		{
 			out.addVertex( cx + rad * unit[k], cy + rad * unit[k + 1], cz + rad * unit[k + 2], 
-					unit[k], unit[k + 1], unit[k + 2], color );
+					unit[k], unit[k + 1], unit[k + 2] );
 		}
 		for(int i = 0; i < nStacks; i++)
 		{
@@ -470,7 +592,7 @@ final class SkeletonMeshBuilder
 				final double ny = cosT[k] * rCur[1] + sinT[k] * s[1];
 				final double nz = cosT[k] * rCur[2] + sinT[k] * s[2];
 				out.addVertex( p[i * 3] + rad * nx, p[i * 3 + 1] + rad * ny, p[i * 3 + 2] + rad * nz, 
-						nx, ny, nz, run.c[i] );
+						nx, ny, nz );
 			}
 		}
 		for(int i = 0; i < n - 1; i++)
@@ -517,23 +639,20 @@ final class SkeletonMeshBuilder
 		final float[] verts;
 		final float[] normals;
 		final int[] tris;
-		final byte[] colors;
 		int nV = 0;
 		int nT = 0;
 		final double[] min = new double[] {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE};
 		final double[] max = new double[] {-Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
-		boolean bTransparent = false;
 		
-		MeshArrays(final int nVerts, final int nTris, final boolean bColors)
+		MeshArrays(final int nVerts, final int nTris)
 		{
 			verts = new float[nVerts * 3];
 			normals = new float[nVerts * 3];
 			tris = new int[nTris * 3];
-			colors = bColors ? new byte[nVerts * 4] : null;
 		}
 		
 		void addVertex(final double x, final double y, final double z, 
-				final double nx, final double ny, final double nz, final int argb)
+				final double nx, final double ny, final double nz)
 		{
 			final int i = nV * 3;
 			verts[i] = (float) x;
@@ -548,19 +667,6 @@ final class SkeletonMeshBuilder
 			max[0] = Math.max( max[0], x );
 			max[1] = Math.max( max[1], y );
 			max[2] = Math.max( max[2], z );
-			if(colors != null)
-			{
-				final int j = nV * 4;
-				colors[j] = (byte) ( ( argb >> 16 ) & 0xFF );
-				colors[j + 1] = (byte) ( ( argb >> 8 ) & 0xFF );
-				colors[j + 2] = (byte) ( argb & 0xFF );
-				final int alpha = ( argb >>> 24 ) & 0xFF;
-				colors[j + 3] = (byte) alpha;
-				if(alpha < BasicShape.TRANSPARENCY_THRESHOLD)
-				{
-					bTransparent = true;
-				}
-			}
 			nV++;
 		}
 		

@@ -41,6 +41,8 @@ SkeletonData d = new SkeletonData()
 SkeletonShape h = bvb.addSkeleton(name, d);      // or addSkeleton(name, d, focus)
 List<SkeletonData> trees = d.splitTrees();       // one SkeletonData per connected tree
 bvb.replaceSkeleton(h, d2);
+bvb.recolorSkeleton(h, Map<Integer,int[]> colors); // branch id -> ARGB (one or per node, null = shape colour); no mesh rebuild
+SkeletonShape t = bvb.addTransientSkeleton(d3);  // on top, not listed, not saved; replace/recolor/remove as above
 bvb.removeSkeleton(h);                           // also removeShape(s) for any shape
 bvb.addBVBListener(l);                           // Listener.bvbClosed() (default method), bvb.isClosed()
 ```
@@ -106,11 +108,11 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 | Launch hook `BVBHost` (cards, behaviours, key bindings, hiding panels, events) | ⬜ | Only the existing `Listener` (restart and close) |
 | Events: timepoint and view changes, shape removed by the user | ⬜ | |
 | Per-branch edits (`setBranch`, `removeBranch`, `setBranchColors`, visibility, highlight) | ⬜ | `replaceSkeleton` rebuilds the whole mesh (0.4 ms for a 300-node path) |
-| Colour-only fast path (no geometry rebuild) | ⬜ | |
-| Transient skeleton (drawn on top, not in the table, not saved) | ⬜ | For now a normal skeleton can be used and removed |
+| Colour-only fast path (no geometry rebuild) | ✅ | `recolorSkeleton(h, Map<branchId, argb[]>)` (also `SkeletonShape.setBranchColors`, `setBranchColor`, `SkeletonData.withBranchColors`). The mesh builder records which vertices belong to which branch node, so a recolour only refills the colour buffer and uploads it with `glBufferSubData`. Gives the same colours as a full rebuild (tested). 10k branches / 2.5M vertices: 14 ms on the CPU, versus 100 ms for a rebuild. Recolour of 8,160 branches twice a second in `Example007Tracing`: 10–14 ms per call. |
+| Transient skeleton (drawn on top, not in the table, not saved) | ✅ | `addTransientSkeleton(data)`. Kept outside the shapes list, so it is not in the table, data panel or scene files. Drawn in a last pass after the transparent shapes, with the depth buffer cleared, so it shows over volumes and shapes (and is depth tested only against itself and other transient skeletons). `replaceSkeleton`, `recolorSkeleton` and `removeSkeleton` work on it. It is reloaded on a BVB restart (not tested yet). Growing path at 30 Hz: 0.3–0.6 ms per replace. |
 | Stable host-supplied branch IDs | 🟡 | IDs are kept in `SkeletonData` but not yet used for edits or picking |
 
-**Done when:** a test harness edits one branch 30 times a second and recolours 10k branches without stalls. **Partly:** a 30 Hz whole-path replace works (`Example005Skeleton`). The 10k-branch recolour is untested in the viewer.
+**Done when:** a test harness edits one branch 30 times a second and recolours 10k branches without stalls. **Mostly:** `Example007Tracing` grows a transient path 30 times a second while recolouring an 8,160-branch forest (157k nodes) twice a second, and it runs smoothly to the eye. Frame times were not measured. Per-branch edits inside a large skeleton still rebuild the whole mesh.
 
 ## Phase 3b: shared data loading
 
@@ -137,7 +139,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 Phase 1 is complete: SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations.
 
 1. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Then measure tube performance on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
-2. **Transient skeleton and colour-only fast path** (Phase 3). These are what interactive tracing needs next.
+2. ~~Transient skeleton and colour-only fast path~~ (done). Next in Phase 3: per-branch edits without a full rebuild, `setBranchVisible` and `setHighlighted`.
 3. **Skeleton properties panel and colour by type or value** (Phase 2.4–2.5), plus a skeleton icon in the data tree.
 4. **Centre-line mode** (Phase 2.1) for very large scenes.
 5. Then picking (Phase 4) and `BVBHost` (Phase 3), which SNT's interactive tracing depends on.

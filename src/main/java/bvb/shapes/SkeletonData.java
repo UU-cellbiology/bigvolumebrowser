@@ -312,6 +312,33 @@ public class SkeletonData
 		return Collections.unmodifiableList( new ArrayList<>(branches.values()) );
 	}
 	
+	/**
+	 * Returns a copy with new colors for some branches; positions, radii, parents 
+	 * and types are shared (not copied). Ids that are not in this skeleton are ignored.
+	 * @param colors branch id → ARGB: one value for the whole branch, one per node, 
+	 * or null to remove the branch colors (the shape color is used)
+	 */
+	public SkeletonData withBranchColors(final Map<Integer, int[]> colors)
+	{
+		final SkeletonData out = new SkeletonData();
+		for(final Branch br : branches.values())
+		{
+			Branch nb = br;
+			if(colors.containsKey( br.id ))
+			{
+				final int[] argb = colors.get( br.id );
+				if(argb != null && argb.length != 1 && argb.length != br.size())
+				{
+					throw new IllegalArgumentException("Branch " + br.id + ": argb must have one value or one per node (" + br.size() + "), got " + argb.length + ".");
+				}
+				nb = new Branch(br.id, br.xyz, br.radius, argb == null ? null : argb.clone(), br.parentId, br.parentNode, br.type);
+			}
+			out.branches.put( nb.id, nb );
+		}
+		out.nTotalNodes = nTotalNodes;
+		return out;
+	}
+	
 	/** true if at least one branch has colors **/
 	public boolean hasColors()
 	{

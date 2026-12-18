@@ -28,6 +28,9 @@
  */
 package bvb.shapes;
 
+import java.nio.ByteBuffer;
+import java.util.Collections;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.jogamp.opengl.GL3;
@@ -37,6 +40,7 @@ import net.imglib2.mesh.Mesh;
 import org.joml.Matrix4fc;
 
 import bvb.scene.VisMesh;
+import bvb.shapes.SkeletonMeshBuilder.Colors;
 import bvb.shapes.SkeletonMeshBuilder.Geometry;
 import bvb.shapes.SkeletonMeshBuilder.Params;
 
@@ -58,6 +62,30 @@ public class SkeletonShape extends MeshShape
 	
 	/** mesh built, but not uploaded to GPU yet **/
 	private final AtomicReference<Geometry> pendingGeometry = new AtomicReference<>();
+	
+	/** the last mesh built (guarded by params) **/
+	private Geometry lastBuilt = null;
+	
+	/** new vertex colors for a built mesh, not uploaded yet **/
+	private static final class PendingColors
+	{
+		final Geometry geometry;
+		final ByteBuffer colors;
+		
+		PendingColors(final Geometry geometry, final ByteBuffer colors)
+		{
+			this.geometry = geometry;
+			this.colors = colors;
+		}
+	}
+	
+	private final AtomicReference<PendingColors> pendingColors = new AtomicReference<>();
+	
+	/** mesh on the GPU side (rendering thread only) **/
+	private Geometry appliedGeometry = null;
+	
+	/** whether the mesh on the GPU side has vertex colors (rendering thread only) **/
+	private boolean bAppliedColors = false;
 	
 	private boolean bTransparentNodes = false;
 	
@@ -102,8 +130,41 @@ public class SkeletonShape extends MeshShape
 		final Geometry geom = SkeletonMeshBuilder.build( data, params.copy() );
 		boundBox = geom.bounds;
 		bTransparentNodes = geom.bTransparentNodes;
+		lastBuilt = geom;
+		//colors computed for an older mesh are not valid anymore
+		pendingColors.set( null );
 		pendingGeometry.set( geom );
 		defineTransparency();
+	}
+	
+	/**
+	 * Changes colors of some branches without rebuilding the mesh (fast). 
+	 * Can be called from any thread, the colors are uploaded at the next repaint.
+	 * @param colors branch id → ARGB: one value for the whole branch, one per node, 
+	 * or null to use the shape color for that branch. Unknown ids are ignored.
+	 */
+	public void setBranchColors(final Map<Integer, int[]> colors)
+	{
+		synchronized(params)
+		{
+			data = data.withBranchColors( colors );
+			final Colors newColors = SkeletonMeshBuilder.fillColors( data, lastBuilt.layout, params.defaultARGB );
+			if(newColors == null)
+			{
+				//no branch has colors anymore
+				rebuild();
+				return;
+			}
+			bTransparentNodes = newColors.bTransparent;
+			pendingColors.set( new PendingColors( lastBuilt, newColors.rgba ) );
+			defineTransparency();
+		}
+	}
+	
+	/** one color (ARGB) for a whole branch, see {@link #setBranchColors(Map)} **/
+	public void setBranchColor(final int branchId, final int argb)
+	{
+		setBranchColors( Collections.singletonMap( branchId, new int[] {argb} ) );
 	}
 	
 	/** number of sides of the tubes (3 or more), rebuilds the mesh **/
@@ -219,10 +280,27 @@ public class SkeletonShape extends MeshShape
 	public void draw( final GL3 gl, final Matrix4fc pvm, final Matrix4fc vm, final int[] screen_size , final int nTimePoint_, final AlphaType alphaType)
 	{
 		//new geometry: hand it to the renderer (we are on the rendering thread now)
+		final VisMesh visMesh = (VisMesh)visRender;
 		final Geometry geom = pendingGeometry.getAndSet( null );
 		if(geom != null)
 		{
-			((VisMesh)visRender).setMeshData( geom.mesh, geom.colors );
+			visMesh.setMeshData( geom.mesh, geom.colors );
+			appliedGeometry = geom;
+			bAppliedColors = geom.colors != null;
+		}
+		//new colors only (if they were made for the mesh we have)
+		final PendingColors pc = pendingColors.getAndSet( null );
+		if(pc != null && pc.geometry == appliedGeometry)
+		{
+			if(bAppliedColors)
+			{
+				visMesh.updateVertexColors( gl, pc.colors );
+			}
+			else
+			{
+				visMesh.setMeshData( appliedGeometry.mesh, pc.colors );
+				bAppliedColors = true;
+			}
 		}
 		super.draw( gl, pvm, vm, screen_size, nTimePoint_, alphaType );
 	}
