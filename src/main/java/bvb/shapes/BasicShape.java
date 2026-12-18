@@ -99,6 +99,10 @@ public interface BasicShape extends Clippable3D
 	public void setTransform(final AffineTransform3D t);	
 	
 	public void setName(String sName_);
+	
+	/** frees GPU resources of the shape. BVB calls it from the rendering thread 
+	 * after the shape was removed from the scene. **/
+	default void releaseGPU(final GL3 gl) {}
 
 
 }

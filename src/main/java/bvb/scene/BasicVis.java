@@ -42,4 +42,8 @@ public interface BasicVis
 	/** draws OpenGL primitive **/
 	public void draw(final GL3 gl, final Matrix4fc pvm, final Matrix4fc vm, final int [] screen_size, final int nTimePoint, final AlphaType alphaType);
 	
+	/** frees GPU resources (buffers, textures), called from the rendering thread 
+	 * after the object is removed from the scene **/
+	default void releaseGPU(final GL3 gl) {}
+	
 }

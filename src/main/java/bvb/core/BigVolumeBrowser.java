@@ -33,9 +33,13 @@ import com.formdev.flatlaf.FlatLaf;
 import com.jogamp.opengl.GL3;
 
 import java.awt.Color;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import net.imglib2.RandomAccessibleInterval;
@@ -103,6 +108,8 @@ import bvb.registry.ValueCodecRegistry;
 import bvb.scene.VisPolyLineAA;
 import bvb.scene.VisQuadBG;
 import bvb.shapes.BasicShape;
+import bvb.shapes.SkeletonData;
+import bvb.shapes.SkeletonShape;
 import bvb.shapes.VolumeBox;
 import bvb.utils.MCUBVVControls;
 import bvb.utils.Misc;
@@ -177,7 +184,16 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	
 	String BVVFrameTitle = "BigVolumeBrowser";
 	
-	final private ArrayList< Listener > listeners = new ArrayList<>();
+	final private List< Listener > listeners = new CopyOnWriteArrayList<>();
+	
+	/** true after the BVB window was closed (by the user or by {@link #shutDownAll()}) **/
+	private volatile boolean bClosed = false;
+	
+	/** true while BVV is restarting, its old window closing is not a BVB close **/
+	private volatile boolean bRestarting = false;
+	
+	/** removed shapes waiting to free their GPU memory (on the rendering thread) **/
+	private final ConcurrentLinkedQueue< BasicShape > shapesToRelease = new ConcurrentLinkedQueue<>();
 	
 	boolean bShowBGShader = BVBSettings.bShowRandomShader;
 
@@ -187,7 +203,12 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 
 	public static interface Listener 
 	{
+		/** BVV was restarted (new viewer panel and frame). Called on the thread that restarted it. **/
 		public void bvbRestarted();
+		
+		/** The BVB window was closed (by the user or by {@link BigVolumeBrowser#shutDownAll()}). 
+		 *  Called on the Swing event dispatch thread. **/
+		default void bvbClosed() {}
 	}
 	
 	//SHAPES FOR NOW	
@@ -322,6 +343,20 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		bvvViewer.setRenderSceneTransparent(this::renderTransparent);
 
 		bvvFrame = bvvHandle.getBigVolumeViewer().getViewerFrame();
+		final VolumeViewerFrame thisFrame = bvvFrame;
+		bvvFrame.addWindowListener( new WindowAdapter()
+		{
+			@Override
+			public void windowClosed( final WindowEvent e )
+			{
+				//a restart closes the old frame, that is not a close of BVB
+				if(bRestarting || thisFrame != bvvFrame)
+					return;
+				bClosed = true;
+				for(final Listener l : listeners)
+					l.bvbClosed();
+			}
+		});
 		
 		//add midi panel controls
 		
@@ -620,6 +655,12 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	
 	public synchronized void addShapes(final List<BasicShape> shapes_in, String shapeGroupName)
 	{
+		addShapes(shapes_in, shapeGroupName, BVBSettings.bFocusOnSourcesOnLoad);
+	}
+	
+	/** adds shapes as one group, bFocus: zoom the view on them and select them in the data panel **/
+	public synchronized void addShapes(final List<BasicShape> shapes_in, String shapeGroupName, boolean bFocus)
+	{
 		for(final BasicShape sh:shapes_in)
 		{
 			shapes.add( sh );
@@ -631,7 +672,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		
 		bShowBGShader = false;
 		
-		if( BVBSettings.bFocusOnSourcesOnLoad )
+		if( bFocus )
 		{						
 			this.focusOnRealInterval( CenterZoomBVV.getIntervalFromObjectsList( this, shapes_in ) );
 			this.bvbCards.panelData.selectDataNode( shapeNode );
@@ -639,13 +680,129 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		
 	}
 	
-//	public void removeShape(final BasicShape shape)
-//	{
-//		shapes.remove( shape );
-//	}
+	public void removeShape(final BasicShape shape)
+	{
+		removeShapes( Collections.singletonList( shape ) );
+	}
+	
+	/** Removes shapes from BVB (scene, shapes table and data panel). 
+	 * Can be called from any thread, the UI is updated on the Swing event dispatch thread. **/
+	public void removeShapes(final Collection<? extends BasicShape> shapesToRemove)
+	{
+		final ArrayList<BasicShape> toRemove = new ArrayList<>(shapesToRemove);
+		if(toRemove.isEmpty())
+			return;
+		//on the EDT, so it is ordered with addSkeleton/addShapes calls queued before
+		runOnEDT(() -> 
+		{
+			shapes.removeAll( toRemove );
+			shapesToRelease.addAll( toRemove );
+			if(bvbCards != null)
+			{
+				//selection is by table rows, which have moved
+				bvbCards.panelShapes.tableShapes.clearSelection();
+				bvbCards.panelShapes.updateShapesTableUI();
+			}
+			if(dataTreeModel != null)
+			{
+				dataTreeModel.removeShapes( toRemove );
+			}
+			objectHashStorage.removeObjects( toRemove );
+			if(bvvViewer != null)
+			{
+				updateSceneRender();
+			}
+		});
+	}
+	
+	/**
+	 * Adds a skeleton (for example, a traced neuron) to BVB as its own entry in the data panel.
+	 * Does not change the view.
+	 * <p>
+	 * Can be called from any thread. The tube mesh is built on the calling thread, 
+	 * so for large skeletons call it from a background thread. 
+	 * The UI is updated on the Swing event dispatch thread.
+	 * 
+	 * @param name name shown in the shapes table and the data panel
+	 * @param data skeleton branches in world coordinates; do not change it after this call
+	 * @return the skeleton shape, the handle for {@link #replaceSkeleton} and {@link #removeSkeleton}.
+	 * It can also be used to change how the skeleton is drawn (color, surface render, time point...).
+	 */
+	public SkeletonShape addSkeleton(final String name, final SkeletonData data)
+	{
+		return addSkeleton( name, data, false );
+	}
+	
+	/** as {@link #addSkeleton(String, SkeletonData)}, bFocus: zoom the view on the skeleton **/
+	public SkeletonShape addSkeleton(final String name, final SkeletonData data, final boolean bFocus)
+	{
+		final SkeletonShape skeleton = new SkeletonShape( data, name );
+		final ArrayList<BasicShape> list = new ArrayList<>();
+		list.add( skeleton );
+		runOnEDT( () ->
+		{
+			if(bvv == null)
+			{
+				startBVB( BVVFrameTitle );
+			}
+			addShapes( list, name, bFocus );
+		});
+		return skeleton;
+	}
+	
+	/** 
+	 * Replaces all branches of a skeleton added with {@link #addSkeleton}.
+	 * Display settings (color, render mode, time point, transform...) are kept.
+	 * <p>
+	 * Can be called from any thread. The mesh is built on the calling thread
+	 * and shown at the next repaint.
+	 */
+	public void replaceSkeleton(final SkeletonShape skeleton, final SkeletonData data)
+	{
+		skeleton.setSkeletonData( data );
+		if(bvvViewer != null)
+		{
+			repaintBVV();
+		}
+	}
+	
+	/** removes a skeleton added with {@link #addSkeleton}. Can be called from any thread. **/
+	public void removeSkeleton(final SkeletonShape skeleton)
+	{
+		removeShape( skeleton );
+	}
+	
+	/** true after the BVB window was closed **/
+	public boolean isClosed()
+	{
+		return bClosed;
+	}
+	
+	/** runs now if on the Swing event dispatch thread, otherwise queues it there (in call order) **/
+	static void runOnEDT(final Runnable r)
+	{
+		if(SwingUtilities.isEventDispatchThread())
+		{
+			r.run();
+		}
+		else
+		{
+			SwingUtilities.invokeLater( r );
+		}
+	}
 	
 	public void renderOpaque(final GL3 gl, final RenderData data)
 	{
+		//free GPU memory of removed shapes (needs the GL context)
+		BasicShape removed;
+		while((removed = shapesToRelease.poll()) != null)
+		{
+			if(!shapes.contains( removed ))
+			{
+				removed.releaseGPU( gl );
+			}
+		}
+
 		//set canvas background color
 		if(!bShowBGShader)
 		{
@@ -810,6 +967,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
         final int nTPNumber = bvvViewer.state().getNumTimepoints();
 
 		//now restart	
+		bRestarting = true;
 		closeBVV();
 		clipBoxes.setVisible( false );
 		volumeBoxes.setVisible( false );
@@ -819,6 +977,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	    spimDataToBVVSourceList.clear();
 
         initBVV();
+        bRestarting = false;
         clipBoxes.reload();
         volumeBoxes.reload();
         bgQuad.reload();
@@ -895,6 +1054,11 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	public void addBVBListener(Listener l) 
 	{
         listeners.add(l);
+    }
+	
+	public void removeBVBListener(Listener l) 
+	{
+        listeners.remove(l);
     }
 	
 	void showNoise()

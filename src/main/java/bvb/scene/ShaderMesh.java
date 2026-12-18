@@ -72,10 +72,15 @@ public class ShaderMesh
 			meshFp.insert( "mClip", SegmentsLibrary.emptySeg );
 		}
 		
-		//usage of texture
+		//usage of texture or per-vertex colors
 		if(visMesh.isTextureUsed())
 		{
 			meshFp.insert( "useTexture", SegmentTemplate.fromCode("    vec4 colorout = texture( texture1, texCoord );").instantiate());
+		}
+		else if(visMesh.isVertexColorUsed())
+		{
+			//vertex color, overall opacity from the mesh color
+			meshFp.insert( "useTexture", SegmentTemplate.fromCode("    vec4 colorout = vec4( vColor.rgb, vColor.a * colorMesh.a );").instantiate());
 		}
 		else
 		{

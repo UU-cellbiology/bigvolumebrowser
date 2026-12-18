@@ -123,6 +123,18 @@ public class VisMesh extends AbstractClipTransformVis
 	
 	boolean bCurrentwOIT = false;
 	
+	/** optional per-vertex colors, RGBA, 4 bytes per vertex (can be null) **/
+	private ByteBuffer vertexColors = null;
+	
+	/** whether per-vertex colors (if present) are used instead of the uniform color **/
+	boolean bUseVertexColors = true;
+	
+	/** GPU buffers: positions, normals, indices, UVs, colors **/
+	private final int[] gpuBuffers = new int[5];
+	
+	/** whether GPU buffers (and VAO/texture) exist in the current GL context **/
+	private boolean bBuffersGenerated = false;
+	
 	public VisMesh()
 	{
 		initSpotShader();
@@ -275,24 +287,83 @@ public class VisMesh extends AbstractClipTransformVis
 		}
 	}	
 	
+	/** Sets mesh data (with normals already present) as it is, without copying.
+	 *  vertexColorsRGBA holds 4 bytes (RGBA) per vertex or is null.
+	 *  GPU buffers are reused, the data is uploaded at the next draw call.
+	 *  Must be called from the rendering thread or before the first draw. **/
+	public void setMeshData(final BufferMesh meshIn, final ByteBuffer vertexColorsRGBA)
+	{
+		if(vertexColorsRGBA != null && vertexColorsRGBA.limit() != meshIn.vertices().size() * 4)
+		{
+			throw new IllegalArgumentException("Vertex colors buffer must hold 4 bytes per vertex.");
+		}
+		final boolean bColorsBefore = isVertexColorUsed();
+		mesh = meshIn;
+		vertexColors = vertexColorsRGBA;
+		if(bColorsBefore != isVertexColorUsed())
+		{
+			requestShaderRebuild();
+		}
+		initialized = false;
+	}
+	
+	public boolean hasVertexColors()
+	{
+		return vertexColors != null;
+	}
+	
+	public void useVertexColors(final boolean bUse)
+	{
+		if(bUseVertexColors != bUse)
+		{
+			bUseVertexColors = bUse;
+			requestShaderRebuild();
+		}
+	}
+	
+	/** true if per-vertex colors are present and in use **/
+	public boolean isVertexColorUsed()
+	{
+		return bUseVertexColors && vertexColors != null && !(bHasTexture && bUseTexture);
+	}
+	
+	/** frees GPU buffers, must be called from the rendering thread **/
+	@Override
+	public void releaseGPU(final GL3 gl)
+	{
+		if(!bBuffersGenerated)
+			return;
+		gl.glDeleteBuffers( gpuBuffers.length, gpuBuffers, 0 );
+		gl.glDeleteVertexArrays( 1, new int[] {vao}, 0 );
+		if(bHasTexture)
+		{
+			gl.glDeleteTextures( 1, new int[] {texId}, 0 );
+		}
+		bBuffersGenerated = false;
+		initialized = false;
+	}
+	
 	/** upload MeshData to GPU **/
 	private boolean initMeshGPU( final GL3 gl )
 	{
-		final IntBuffer indicesT = mesh.triangles().indices().duplicate();
-		indicesT.rewind();
-
-		final int[] tmp = new int[ 4 ];
-		gl.glGenBuffers( 4, tmp, 0 );
-		final int meshPosVbo = tmp[ 0 ];
-		final int meshNormalVbo = tmp[ 1 ];
-		final int meshEbo = tmp[ 2 ];
-		final int meshUVVbo = tmp[ 3 ];
-		
-		if(mesh == null)
+		if(mesh == null || mesh.vertices() == null)
 			return false;
-		else
-			if (mesh.vertices() == null)
-				return false;
+		
+		final boolean bNewBuffers = !bBuffersGenerated;
+		if(bNewBuffers)
+		{
+			gl.glGenBuffers( gpuBuffers.length, gpuBuffers, 0 );
+			final int[] tmpVAO = new int[1];
+			gl.glGenVertexArrays( 1, tmpVAO, 0 );
+			vao = tmpVAO[ 0 ];
+			bBuffersGenerated = true;
+		}
+		final int meshPosVbo = gpuBuffers[ 0 ];
+		final int meshNormalVbo = gpuBuffers[ 1 ];
+		final int meshEbo = gpuBuffers[ 2 ];
+		final int meshUVVbo = gpuBuffers[ 3 ];
+		final int meshColorVbo = gpuBuffers[ 4 ];
+		final int[] tmp = new int[ 1 ];
 
 		final FloatBuffer vertBuff = mesh.vertices().verts();
 		vertBuff.rewind();
@@ -319,9 +390,10 @@ public class VisMesh extends AbstractClipTransformVis
 			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, meshUVVbo );
 			gl.glBufferData( GL.GL_ARRAY_BUFFER, uvs.limit() * Float.BYTES, uvs, GL.GL_STATIC_DRAW );
 			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, 0 );
-			
-			// ..:: TEXTURE ::..
-
+		}
+		// ..:: TEXTURE ::.. (once per GL context)
+		if(bHasTexture && bNewBuffers)
+		{
 			gl.glGenTextures( 1, tmp, 0 );
 			texId = tmp[ 0 ];
 			final ByteBuffer pixelBuffer = convertImageToByteBuffer(imageTexture, false);
@@ -343,8 +415,15 @@ public class VisMesh extends AbstractClipTransformVis
 			
 		}
 
-		gl.glGenVertexArrays( 1, tmp, 0 );
-		vao = tmp[ 0 ];
+		if(vertexColors != null)
+		{
+			final ByteBuffer colors = vertexColors.duplicate();
+			colors.rewind();
+			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, meshColorVbo );
+			gl.glBufferData( GL.GL_ARRAY_BUFFER, colors.limit(), colors, GL.GL_STATIC_DRAW );
+			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, 0 );
+		}
+
 		gl.glBindVertexArray( vao );
 		gl.glBindBuffer( GL.GL_ARRAY_BUFFER, meshPosVbo );
 		gl.glVertexAttribPointer( 0, 3, GL_FLOAT, false, 3 * Float.BYTES, 0 );
@@ -361,6 +440,17 @@ public class VisMesh extends AbstractClipTransformVis
 			gl.glEnableVertexAttribArray( 2 );
 		}
 		
+		if(vertexColors != null)
+		{
+			gl.glBindBuffer( GL.GL_ARRAY_BUFFER, meshColorVbo );
+			gl.glVertexAttribPointer( 3, 4, GL_UNSIGNED_BYTE, true, 4, 0 );
+			gl.glEnableVertexAttribArray( 3 );
+		}
+		else
+		{
+			gl.glDisableVertexAttribArray( 3 );
+		}
+		
 		gl.glBindBuffer( GL.GL_ELEMENT_ARRAY_BUFFER, meshEbo );
 		gl.glBindVertexArray( 0 );
 
@@ -374,6 +464,8 @@ public class VisMesh extends AbstractClipTransformVis
 	{
 		initSpotShader();	
 		bRebuildShader = true;
+		// new GL context, old buffers are gone
+		bBuffersGenerated = false;
 		initialized = false;
 	}
 

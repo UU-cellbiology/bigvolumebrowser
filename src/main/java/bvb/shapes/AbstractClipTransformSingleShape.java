@@ -104,6 +104,13 @@ public abstract class AbstractClipTransformSingleShape extends AbstractBasicShap
 	}
 	
 	@Override
+	public void releaseGPU(final GL3 gl)
+	{
+		if(visRender != null)
+			visRender.releaseGPU( gl );
+	}
+	
+	@Override
 	public void draw( final GL3 gl, final Matrix4fc pvm, final Matrix4fc vm, final int[] screen_size , final int nTimePoint_, final AlphaType alphaType)
 	{
 		if(bVisible)

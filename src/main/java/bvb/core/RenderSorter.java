@@ -212,7 +212,13 @@ public class RenderSorter
 	
 	public void sort()
 	{
-		List< BasicShape > shapes = bvb.shapes;
+		// shapes can be added or removed from other threads,
+		// so iterate over a snapshot
+		final List< BasicShape > shapes;
+		synchronized(bvb.shapes)
+		{
+			shapes = new ArrayList<>( bvb.shapes );
+		}
 
 		shOpaque.clear();
 		shTransparent.clear();

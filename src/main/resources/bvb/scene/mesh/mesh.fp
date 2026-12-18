@@ -4,6 +4,7 @@ in vec3 Normal;
 in vec3 FragPos;
 in vec3 posW;
 in vec2 texCoord;
+in vec4 vColor;
 
 //$insert{preClip}
 

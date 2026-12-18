@@ -29,7 +29,11 @@
 package bvb.gui.data;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.swing.ImageIcon;
@@ -169,6 +173,59 @@ public class DataTreeModel implements TreeModel
 		
 		fireTreeStructureChanged();
 		return shapesNode;
+	}
+	
+	/** removes shapes from the tree. Groups left empty are removed too. 
+	 * Returns true if anything was removed. **/
+	public boolean removeShapes(final Collection<? extends BasicShape> shapesToRemove)
+	{
+		final List<DataTreeNode> topNodes = dataParentChildren.get( rootNode );
+		if(topNodes == null || shapesToRemove.isEmpty())
+			return false;
+		final Set<BasicShape> toRemove = Collections.newSetFromMap( new IdentityHashMap<>() );
+		toRemove.addAll( shapesToRemove );
+		boolean bRemoved = false;
+		for(final DataTreeNode groupNode : new ArrayList<>(topNodes))
+		{
+			if(groupNode.shapesArr == null)
+				continue;
+			final List<DataTreeNode> children = dataParentChildren.get( groupNode );
+			if(children != null)
+			{
+				for(final DataTreeNode child : new ArrayList<>(children))
+				{
+					if(child.shape != null && toRemove.contains( child.shape ))
+					{
+						children.remove( child );
+						dataChildParent.remove( child );
+						bRemoved = true;
+					}
+				}
+			}
+			//the list of the group can be unmodifiable, so make a new one
+			final ArrayList<BasicShape> remaining = new ArrayList<>();
+			for(final BasicShape sh : groupNode.shapesArr)
+			{
+				if(!toRemove.contains( sh ))
+					remaining.add( sh );
+			}
+			if(remaining.size() != groupNode.shapesArr.size())
+			{
+				groupNode.shapesArr = remaining;
+				bRemoved = true;
+			}
+			if(remaining.isEmpty())
+			{
+				topNodes.remove( groupNode );
+				dataParentChildren.remove( groupNode );
+				dataChildParent.remove( groupNode );
+			}
+		}
+		if(bRemoved)
+		{
+			fireTreeStructureChanged();
+		}
+		return bRemoved;
 	}
 	
 	@Override

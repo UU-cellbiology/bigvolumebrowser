@@ -29,6 +29,7 @@
 package bvb.registry;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -116,6 +117,19 @@ public class ObjectHashStorage
 			objectHash.put(sh, hash);
 			hashObject.put( hash, sh );
 			//System.out.println(hash);
+		}
+	}
+	
+	/** forgets objects (for example, removed shapes) **/
+	public void removeObjects(final Collection<?> objects)
+	{
+		for(final Object obj : objects)
+		{
+			final String hash = objectHash.remove( obj );
+			if(hash != null)
+			{
+				hashObject.remove( hash );
+			}
 		}
 	}
 	
