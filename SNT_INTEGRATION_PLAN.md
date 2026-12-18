@@ -1,6 +1,6 @@
 # SNT ↔ BVB integration: plan and status
 
-Updated 18 Dec 2026 (Phase 1 complete; Phase 2 rendering modes done; Phase 3 transient skeleton and fast recolour done). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
+Updated 18 Dec 2026 (Phases 1, 2 and 3b done on the BVB side, Phase 3 mostly done; order changed: SNT's updatable viewer comes before picking). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
 
 Commits on the branch so far:
 
@@ -20,6 +20,13 @@ Commits on the branch so far:
 | `a7d2101` | Centre-line render mode |
 | `26d1638` | Node spheres (and two `VisSpots` fixes) |
 | `3548f5a` | Overlay texts added on the Swing event thread (startup race, unrelated bug found on the way) |
+| `20b4e9e` | Plan: rendering modes, fixes, next steps |
+| `c57051e` | Skeleton icon in the data tree |
+| `446010f` | Skeleton properties panel |
+| `7029efa` | Plan: BVB → SNT events and ownership, colour mode later |
+| `482fca9` | `BVBHost` hook for programs embedding BVB |
+| `e4e4580` | Open data without dialogs and read source pixels (Phase 3b) |
+| `67d9c3c` | Save the OME-Zarr reader choice from the dialog (unrelated bug found on the way) |
 
 Legend: ✅ done · 🟡 partly done · ⬜ not started
 
@@ -32,6 +39,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 - **Undo** stays in SNT.
 - **Time-lapse:** one skeleton per timepoint.
 - **Releases:** SNT pins a released BVB version as an optional runtime dependency.
+- **Order** (18 Dec 2026, BVB side, to tell Tiago): first a BVB viewer in SNT that shows SNT's image and paths and follows SNT's changes (Phase 5a), then picking (Phase 4), then interactive tracing in that viewer (Phase 5b). The phase numbers are kept from the draft; the sections below are in the new order.
 - **Restart while tracing** (18 Dec 2026, BVB side): transient skeletons do not survive a BVB restart. Restarts come from the BVV properties panel and are blocked while tracing instead (`BVBHost.getRestartBlockReason()`).
 
 Changes from the draft that follow from these decisions:
@@ -55,6 +63,9 @@ h.setLineWidth(2f);                              // pixels, lines mode
 h.setShowNodes(true); h.setNodeScale(1.5);       // sphere at each node, 2 x radius x scale
 bvb.removeSkeleton(h);                           // also removeShape(s) for any shape
 bvb.addBVBListener(l);                           // Listener.bvbClosed() (default method), bvb.isClosed()
+bvb.startBVB(title, host);                       // BVBHost: install(bvb) for cards and keys, timepoint/view events, restart block
+ValuePair<AbstractSpimData<?>, List<BvvStackSource<?>>> img = bvb.openData(pathOrUri); // no dialogs
+RandomAccessibleInterval<T> px = bvb.getSourceRAI(img.getB().get(0), t, level);         // + getSourceTransform, getVoxelSize
 ```
 
 - All of these calls can be made from any thread.
@@ -168,13 +179,40 @@ Fixed on the way: OME-Zarr without a name in its metadata showed an empty name i
 
 **Open point:** the transform includes BVB's manual transform (Transform card), so tracing lines up with what is shown. Skeletons are not moved with a volume, so SNT should probably block the Transform tool while tracing (or BVB could apply the volume's transform to attached skeletons later).
 
-## Phase 4: picking
+## Phase 5a: SNT `Bvb` viewer, display and sync (SNT side, before picking)
+
+A BVB viewer in SNT that shows SNT's image and paths and stays up to date as they change in SNT. No clicking in BVB yet: tracing still happens in SNT's own viewers.
+
+| Item | Status | Notes |
+|---|---|---|
+| `sc.fiji.snt.viewer.Bvb` (SNT) launches BVB as a host | ⬜ | `bvb.startBVB(title, host)`; the host adds its cards and key bindings in `BVBHost.install` (rerun after a restart) |
+| Image | ⬜ | `bvb.openData(path or URI)` with SNT's current image (Phase 3b), or SNT passes its own sources (`addSourcesList`) |
+| Paths → skeletons | ⬜ | SNT converts its trees to `SkeletonData` (in SNT: BVB never imports SNT), then `addSkeleton`, and on SNT's sync (`syncOverlays`) `replaceSkeleton` / `removeSkeleton`; one skeleton per tree or per timepoint |
+| Colours | ⬜ | SNT's `recolor` → `recolorSkeleton` (no mesh rebuild) |
+| Annotations and markers → spots | ⬜ | Existing spots shapes |
+| Timepoints | ⬜ | SNT's frame → BVB time slider; `BVBHost.timePointChanged` back to SNT |
+| Close and restart | ✅ BVB side | `bvbClosed`, `bvbRestarted` (skeletons survive a restart, transient ones are not needed yet) |
+| BVB on SNT's classpath | ⬜ | `mvn install` of this branch for now; later SNT pins a released BVB as an optional dependency |
+
+**Done when:** SNT opens an image and its traces in BVB, and adding, deleting, editing and recolouring paths in SNT, and changing the timepoint, show up in BVB.
+
+**Who writes it:** the SNT code (`Bvb` viewer, `Tree`/`Path` → `SkeletonData`) lives in SNT, which is GPL; Tiago, or a local SNT branch agreed with him. BVB's side only needs fixes and small API additions found while wiring it up.
+
+## Phase 4: picking (after Phase 5a)
 
 ⬜ Not started: click ray, ray to volume (maximum-intensity and volumetric modes), ray to skeleton (`shape, branchId, nodeIndex`), `pickVolume` and `pickSkeleton`.
 
-## Phase 5: SNT `Bvb` viewer (SNT side)
+## Phase 5b: interactive tracing in the BVB viewer (SNT side, after picking)
 
-⬜ Not started on the SNT side. Tiago can already prototype the sync path (`syncOverlays` / `recolor` → add, replace, remove) against a locally installed snapshot (`mvn install` of this branch).
+⬜ Not started. On top of Phase 5a:
+
+- One small refactor in SNT first: `AbstractTracer.ensurePathOverlay()` / `ensureTracingOverlay()` return the concrete `Bvv.PathOverlay` / `Bvv.AnnotationOverlay` types; replace them with interfaces so a BVB version can be plugged in.
+- `resolveClickWorldPosition` → `pickVolume`; node and path selection → `pickSkeleton` (Phase 4).
+- The in-progress temporary path → the transient skeleton (done on the BVB side), with BVB restarts blocked while tracing (`BVBHost.getRestartBlockReason`, done).
+- Snapshots and viewer settings save/load through BVB.
+- A* search and path fitting stay in SNT, which only sends the results to BVB.
+
+**Done when:** a full interactive-tracing session (start a path, follow a neurite, fork, finish, recolour by a metric) works in BVB as it does in SNT's current BVV viewer.
 
 ## Phase 6: integration and polish
 
@@ -189,19 +227,21 @@ Fixed on the way: OME-Zarr without a name in its metadata showed an empty name i
 - glTF and WRL import: the "group meshes" choice was saved under a doubled key and never remembered (`0834a9e`).
 - `VisSpots`: GPU buffers were never freed (also for spots shapes), and changing spot colours after the first upload wrote them to the wrong attribute (`26d1638`).
 - Overlay texts ("Drop files here...", "Loading…") were added to the viewer from non-Swing threads (startup, glTF and WRL loading), which could throw `ConcurrentModificationException` while painting. Now `bvb.showOverlayText` adds them on the Swing thread (`3548f5a`). A sturdier fix would be a `CopyOnWriteArrayList` for the overlay list in bvv-playground.
+- OME-Zarr reader dialog: "Do not show this dialog again" was never saved (`Prefs.get` instead of `Prefs.set`) (`67d9c3c`).
+- OME-Zarr without a name in its metadata showed an empty row in the data tree; now named after its folder (`e4e4580`).
 - Not fixed: the WRL options dialog is opened from a background thread.
 
 ## Suggested next steps
 
-Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 tubes, centre lines and node spheres; Phase 3 thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block; Phase 3b `openData` and the pixel accessor.
+Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor).
 
-1. ~~Skeleton properties panel~~ (done, Phase 2.5).
-2. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Measure tubes against lines on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
-3. **Rest of Phase 3:** per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`.
-4. **Picking** (Phase 4), which SNT's interactive tracing depends on; ~~`BVBHost`~~ done, with timepoint and view events and the restart block. Agree the ownership split with Tiago; "shape removed by the user" waits until BVB lets the user remove shapes.
-5. When Tiago is ready to try it: push the branch, or he installs it locally (`mvn install`), to start the SNT side (Phase 5).
+1. **SNT's updatable BVB viewer** (Phase 5a). Share the branch with Tiago (push it, or he runs `mvn install` locally), agree who writes the SNT side, and wire up image, path sync, recolour, spots and timepoints. Fix on the BVB side whatever this turns up.
+2. **Picking** (Phase 4): click ray, ray to volume (maximum intensity and volumetric), ray to skeleton.
+3. **Interactive tracing in the BVB viewer** (Phase 5b), using picking and the transient skeleton.
+4. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene, measured through SNT's viewer once Phase 5a works. Make end caps cheaper if spheres dominate.
+5. **Rest of Phase 3** when sync speed asks for it: per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`.
 
-**Later, optional:** colour by type or value (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes. Decided 18 Dec 2026 to leave it for much later; SNT can already colour paths itself and send ARGB.
+**Later, optional:** colour by type or value (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes. Decided 18 Dec 2026 to leave it for much later; SNT can already colour paths itself and send ARGB. "Shape removed by the user" event: waits until BVB lets the user remove shapes.
 
 ## Open points to raise with Tiago
 
@@ -211,4 +251,5 @@ Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces 
 - Should SNT add each tree as its own data-panel entry, or many trees as one group (`addSkeletons(list, groupName)`)? File import now offers both (one object, or one per tree), and `SkeletonData.splitTrees()` is public if SNT wants to split.
 - Do SNT paths with radius 0 need a fixed default radius (world units) rather than the automatic one?
 - The ownership split in "BVB → SNT: events and who owns what": SNT owns data and per-path colours, BVB owns the display style. Does SNT want to mirror or save the display style (then it needs the generic "setting changed" event)?
+- New order: an updatable BVB viewer in SNT first (Phase 5a), then picking and interactive tracing. Who writes the SNT side, and in which branch?
 - Which look should SNT's viewer start with: tubes, or lines (lighter for large reconstructions), and node spheres on or off?
