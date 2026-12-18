@@ -183,16 +183,20 @@ Fixed on the way: OME-Zarr without a name in its metadata showed an empty name i
 
 A BVB viewer in SNT that shows SNT's image and paths and stays up to date as they change in SNT. No clicking in BVB yet: tracing still happens in SNT's own viewers.
 
+Started 18 Dec 2026 in a local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, from `ekatrukha/SNT`). Written, **not built or tested yet** (SNT's build needs its dependencies downloaded first).
+
 | Item | Status | Notes |
 |---|---|---|
-| `sc.fiji.snt.viewer.Bvb` (SNT) launches BVB as a host | ⬜ | `bvb.startBVB(title, host)`; the host adds its cards and key bindings in `BVBHost.install` (rerun after a restart) |
-| Image | ⬜ | `bvb.openData(path or URI)` with SNT's current image (Phase 3b), or SNT passes its own sources (`addSourcesList`) |
-| Paths → skeletons | ⬜ | SNT converts its trees to `SkeletonData` (in SNT: BVB never imports SNT), then `addSkeleton`, and on SNT's sync (`syncOverlays`) `replaceSkeleton` / `removeSkeleton`; one skeleton per tree or per timepoint |
-| Colours | ⬜ | SNT's `recolor` → `recolorSkeleton` (no mesh rebuild) |
-| Annotations and markers → spots | ⬜ | Existing spots shapes |
-| Timepoints | ⬜ | SNT's frame → BVB time slider; `BVBHost.timePointChanged` back to SNT |
-| Close and restart | ✅ BVB side | `bvbClosed`, `bvbRestarted` (skeletons survive a restart, transient ones are not needed yet) |
-| BVB on SNT's classpath | ⬜ | `mvn install` of this branch for now; later SNT pins a released BVB as an optional dependency |
+| `sc.fiji.snt.viewer.Bvb` (SNT) | 🟡 written | A light class of its own, modelled on `SciViewSNT`, not an `AbstractBigViewer` (that class is ~6,000 lines tied to `bvv.core` types). Launches BVB as a host (`startBVB(title, host)`); the host adds an "SNT" card with a "Sync with SNT" button. Standalone use for scripts: `new Bvb()`, `addTree`, `removeTree`. |
+| Image | 🟡 written | `showSNTImage()` adds SNT's `ImagePlus` (`addImagePlus`, all channels and frames); `showImage(path or URI)` uses `openData`. Stream mode (no `ImagePlus`) is not handled yet. |
+| Paths → skeletons | 🟡 written | `toSkeletonData(paths)`: one branch per path (id = `Path.getID()`), joined to its parent at the branch point (the fitted or unfitted parent, whichever is in use), node radii, SWC type. One BVB skeleton per tree (`PathAndFillManager.getTrees()`, which picks fitted versions), one per tree and frame for time-lapse images (`setTimePoint`). `syncPathManagerList()` adds new trees, rebuilds changed ones, removes deleted ones. |
+| Colours | 🟡 written | As SNT's BVV overlay: custom path colour, otherwise the selected/deselected path colour; node colours win. A tree whose geometry did not change (hash of nodes, radii, joins) is only recoloured (`recolorSkeleton`). |
+| Sync trigger | 🟡 written | `SNT.updateNonTracingViewers()` (called by `updateAllViewers()`) syncs BVB when its window is open, like sciview and the Reconstruction Viewer. |
+| 3D tab row | 🟡 written | "BigVolumeBrowser:" section under Big Volume Viewer, with BVB's logo (`gui/bvb-logo.svg`, redrawn from BVB's PNG), "Open BVB" (asks to enable the BVB integration if missing; opens BVB, adds the image and the paths) and "Sync Changes". |
+| Annotations and markers → spots | ⬜ | |
+| Timepoints | 🟡 | BVB starts at SNT's frame; no two-way link yet |
+| Close and restart | ✅ BVB side | Host clears its skeleton list when BVB closes; "Open BVB" reopens it |
+| BVB on SNT's classpath | 🟡 | `bigvolumebrowser` 0.2.5-SNAPSHOT as an `<optional>` dependency in SNT's `pom.xml`, installed locally with `mvn install` from this branch. At runtime it is used only if `Integration.BVB` is available (SNT already had that entry). |
 
 **Done when:** SNT opens an image and its traces in BVB, and adding, deleting, editing and recolouring paths in SNT, and changing the timepoint, show up in BVB.
 
