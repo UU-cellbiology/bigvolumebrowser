@@ -73,7 +73,7 @@ bvb.addBVBListener(l);                           // Listener.bvbClosed() (defaul
 | Repo split: BVB owns shape, rendering, import and picking; SNT owns a `Bvb` viewer | ✅ | Agreed |
 | Versions (pom-scijava 45.x; SNT's new viewer uses `bvvpg`) | ✅ | No change needed |
 | Test datasets (small tree with radii, long-range axon, ~100 trees, time-lapse) | 🟡 | Used so far: synthetic neurons (`Example005Skeleton`, a 291k-node SWC), `OP.swc` and `OP_1.traces` (49 paths), a BigTrace export pair (`gaps_example001`, ROIs and interpolated), a BigTrace time-lapse (`time_tracefile`). Still missing: a long-range axon and a ~100-tree scene. |
-| Phase 0 OME-Zarr comparison (SNT stack vs BVB stack) | ⬜ | Feeds into Phase 3b |
+| Phase 0 OME-Zarr comparison (SNT stack vs BVB stack) | ⬜ | Feeds into Phase 3b; needs SNT |
 
 ## Phase 1: skeleton data model and import (standalone BVB)
 
@@ -153,7 +153,20 @@ SNT depends on BVB, never the other way round. Calls back from BVB to SNT go thr
 
 ## Phase 3b: shared data loading
 
-⬜ Not started: `getSourceRAI(source, t, level)`, SNT passing a path or URI or a `SpimData` to BVB loaders, one cache.
+BVB opens and displays the image; SNT reads the same pixels for tracing.
+
+| Item | Status | Notes |
+|---|---|---|
+| Open a path or URI without dialogs | ✅ | `bvb.openData(location)` (`DataOpener`) returns the SpimData and the BVV sources (one per channel). BDV XML (or the `.h5` next to it), OME-Zarr (local folder, `file:`, http(s), s3), N5, anything else through Bio-Formats. OME-Zarr goes through the OME-Zarr plugin (zarr-java) when it is installed and the BVB setting does not ask for N5Reader, otherwise through the N5 libraries. An N5/Zarr container with several images gives an error listing their paths; add one to the location (`brain.n5/setup0`). Reads metadata on the calling thread (call it from a background thread), adds the sources on the Swing thread and waits. |
+| Pixel accessor | ✅ | `getSourceRAI(src, t, level)` (non-volatile: reading waits for the data), `getSourceTransform(src, t, level)` (voxel to world, includes calibration and BVB's Transform card), `getVoxelSize`, `getNumLevels`, `getSpimSource`. Example: `Example009OpenData` copies a 65³ region around a world point (BDV example: 200 ms). |
+| One cache | ✅ (chunked formats) | For OME-Zarr, N5 and BDV HDF5 the accessor reads through the same memory cache the viewer streams from (second read of a 128×128×64 region: 168 → 43 ms). Images that are not chunked (TIF through Bio-Formats, or sources SNT passes in that are not cell images) get a second cache of their own in BVB. |
+| SNT passing a `SpimData` or sources | ✅ (existing) | `addSpimData`, `addSourcesList`. Same cache only if they are cell images of a type BVV shows. |
+| Tests | ✅ | `DataOpenerTest` writes small OME-Zarr and N5 files and checks the image is found, pixels and transforms (all levels exist, coarser levels have bigger voxels), the several-images error and bad locations. Checked in the app: OME-Zarr (zarr-java), N5, TIF, `file:` URI and the BDV example all open and give the right pixels and world coordinates. Remote (http/s3) data not tested. |
+| Phase 0 comparison (same OME-Zarr in SNT's and BVB's stacks) | ⬜ | Needs SNT |
+
+Fixed on the way: OME-Zarr without a name in its metadata showed an empty name in the data tree; it now gets its folder name.
+
+**Open point:** the transform includes BVB's manual transform (Transform card), so tracing lines up with what is shown. Skeletons are not moved with a volume, so SNT should probably block the Transform tool while tracing (or BVB could apply the volume's transform to attached skeletons later).
 
 ## Phase 4: picking
 
@@ -180,7 +193,7 @@ SNT depends on BVB, never the other way round. Calls back from BVB to SNT go thr
 
 ## Suggested next steps
 
-Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 tubes, centre lines and node spheres; Phase 3 thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block.
+Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 tubes, centre lines and node spheres; Phase 3 thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block; Phase 3b `openData` and the pixel accessor.
 
 1. ~~Skeleton properties panel~~ (done, Phase 2.5).
 2. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene. Measure tubes against lines on them (Phase 2 done-when), and make end caps cheaper if spheres dominate.
@@ -194,6 +207,7 @@ Done so far: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces 
 
 - SNT writes branch points as `startx/starty/startz`, but its reader (and DTD) expect `startsx/startsy/startsz`, so SNT falls back to `startsindex` on load. BVB reads both.
 - Is a whole-skeleton replace on every sync fast enough for SNT, or do we need per-branch edits soon?
+- Data loading (Phase 3b): does SNT open images through `bvb.openData` in the BVB viewer, or keep its own `BigDataUtils` and pass sources in? And should SNT block BVB's Transform card while tracing (a moved volume does not move its skeletons)?
 - Should SNT add each tree as its own data-panel entry, or many trees as one group (`addSkeletons(list, groupName)`)? File import now offers both (one object, or one per tree), and `SkeletonData.splitTrees()` is public if SNT wants to split.
 - Do SNT paths with radius 0 need a fixed default radius (world units) rather than the automatic one?
 - The ownership split in "BVB → SNT: events and who owns what": SNT owns data and per-path colours, BVB owns the display style. Does SNT want to mirror or save the display style (then it needs the generic "setting changed" event)?

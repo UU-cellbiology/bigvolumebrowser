@@ -56,14 +56,27 @@ import bdv.util.BdvOptions;
 import bdv.viewer.Source;
 import bdv.viewer.SourceAndConverter;
 import bvb.core.BigVolumeBrowser;
+import bvvpg.vistools.BvvStackSource;
+import mpicbg.spim.data.generic.AbstractSpimData;
+import net.imglib2.util.ValuePair;
 
 public class N5ViewerBVB
 {
 
 	public static void addN5ViewerSelectionToBVB(final BigVolumeBrowser bvb, final DataSelection dataSelection) throws IOException
 	{
+		final N5Reader n5 = dataSelection.n5;
+		for(final N5Metadata mdata : expandMultichannel( dataSelection.metadata ))
+		{
+			addN5MetadataToBVB(bvb, n5, mdata);
+		}
+	}
+	
+	/** multichannel metadata is opened as one source per channel, like N5 Viewer does **/
+	static List<N5Metadata> expandMultichannel(final List<N5Metadata> metadata)
+	{
 		final List<N5Metadata> selected = new ArrayList<>();
-		for (final N5Metadata meta : dataSelection.metadata) {
+		for (final N5Metadata meta : metadata) {
 			if (meta instanceof N5ViewerMultichannelMetadata) {
 				final N5ViewerMultichannelMetadata mc = (N5ViewerMultichannelMetadata)meta;
 				for (final MultiscaleMetadata<?> m : mc.getChildrenMetadata())
@@ -75,15 +88,26 @@ public class N5ViewerBVB
 			} else
 				selected.add(meta);
 		}
-
-		final N5Reader n5 = dataSelection.n5;
-		for(final N5Metadata mdata:selected)
-		{
-			addN5MetadataToBVB(bvb, n5, mdata);
-		}
+		return selected;
 	}
 	
-	public static <T extends NumericType<T> & NativeType<T>> void addN5MetadataToBVB(final BigVolumeBrowser bvb, final N5Reader n5, final N5Metadata metadata) throws IOException
+	/** sources built from N5 metadata, not added to BVB yet **/
+	static class N5Sources
+	{
+		final String name;
+		final List<Source<?>> srcs = new ArrayList<>();
+		final List<String> srcNames = new ArrayList<>();
+		N5Sources(final String name) { this.name = name; }
+	}
+	
+	public static ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addN5MetadataToBVB(final BigVolumeBrowser bvb, final N5Reader n5, final N5Metadata metadata) throws IOException
+	{
+		final N5Sources built = buildSources( n5, metadata );
+		return bvb.addSourcesList( built.srcs, built.name, built.srcNames, bvb.dataTreeModel.getIconZarr() );
+	}
+	
+	/** builds BDV sources for one N5 image (reads metadata only, no pixels), any thread **/
+	static <T extends NumericType<T> & NativeType<T>> N5Sources buildSources(final N5Reader n5, final N5Metadata metadata) throws IOException
 	{
 		final DataSelection selection = new DataSelection(n5, Collections.singletonList(metadata));
 		final SharedQueue sharedQueue = new SharedQueue(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
@@ -105,18 +129,15 @@ public class N5ViewerBVB
 			rootPath = "(" + rootPath + ")";
 		}
 		final URI uri = n5.getURI();
-		final String sBaseName =  rootPath + getSourceStyleURI(uri);
-		final List<Source<?>> srcs = new ArrayList<>();
-		List<String> srcNames = new ArrayList<>();
+		final N5Sources out = new N5Sources( rootPath + getSourceStyleURI(uri) );
 		int nCh = 1;
 		for(final SourceAndConverter<T> sac : sourcesAndConverters)
 		{
-			srcs.add( sac.getSpimSource() );
-			srcNames.add( "channel " + Integer.toString( nCh ) );
+			out.srcs.add( sac.getSpimSource() );
+			out.srcNames.add( "channel " + Integer.toString( nCh ) );
 			nCh++;
-			//Converter< T, ARGBType > dsd = sac.getConverter();
 		}
-		bvb.addSourcesList( srcs, sBaseName, srcNames, bvb.dataTreeModel.getIconZarr() );		
+		return out;
 	}
 	
 	/**

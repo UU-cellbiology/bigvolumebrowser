@@ -42,6 +42,7 @@ import javax.swing.TransferHandler;
 
 import bvb.core.BVBSettings;
 import bvb.core.BigVolumeBrowser;
+import bvb.io.DataOpener;
 import bvb.gui.data.PanelAddSources;
 import bvb.io.shapes.BigTraceImport;
 import bvb.gui.shapes.PanelAddShapes;
@@ -327,22 +328,11 @@ public class BVBFileDropHandler extends TransferHandler
 	
 	static boolean isZarrOrN5Folder(final File dir)
 	{
-		final String sName = dir.getName().toLowerCase(Locale.ROOT);
-		if(sName.endsWith( ".zarr" ) || sName.endsWith( ".n5" ))
-			return true;
-		final String [] markers = {".zattrs", ".zgroup", ".zarray", "zarr.json", "attributes.json"};
-		for(String marker : markers)
-		{
-			if(new File(dir, marker).exists())
-				return true;
-		}
-		return false;
+		return DataOpener.isZarrOrN5Folder( dir );
 	}
 	
 	static String getExtension(final File f)
 	{
-		final String sName = f.getName();
-		final int i = sName.lastIndexOf( '.' );
-		return i > 0 ? sName.substring( i + 1 ).toLowerCase(Locale.ROOT) : "";
+		return DataOpener.getExtension( f );
 	}
 }

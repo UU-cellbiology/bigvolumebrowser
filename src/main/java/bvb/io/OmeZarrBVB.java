@@ -31,6 +31,7 @@ package bvb.io;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import net.imglib2.util.ValuePair;
 
@@ -44,6 +45,7 @@ import bvvpg.vistools.BvvStackSource;
 import ome.zarr.fiji.bdv.BdvOmeroDisplay;
 import ome.zarr.fiji.bdv.PyramidalBdv;
 import ome.zarr.fiji.read.OmeZarr;
+import ome.zarr.imglib2.util.ZarrUtils;
 import ome.zarr.imglib2.PyramidContents;
 import ome.zarr.imglib2.metadata.Omero;
 import ome.zarr.zarrjava.ZarrJavaPyramidBackend;
@@ -70,10 +72,17 @@ public class OmeZarrBVB
 		return bvb;
 	}
 	
-	public static void showInBVB(final BigVolumeBrowser bvb, final PyramidalBdv< ? > pyramidal )
+	public static ValuePair< AbstractSpimData< ? >, List< BvvStackSource< ? > > > showInBVB(final BigVolumeBrowser bvb, final PyramidalBdv< ? > pyramidal )
 	{
-		addSources( bvb, pyramidal );
+		return showInBVB( bvb, pyramidal, null );
+	}
+	
+	/** fallbackName: used when the OME-Zarr has no name in its metadata (for example the folder name), null for "OME-Zarr" **/
+	public static ValuePair< AbstractSpimData< ? >, List< BvvStackSource< ? > > > showInBVB(final BigVolumeBrowser bvb, final PyramidalBdv< ? > pyramidal, final String fallbackName )
+	{
+		final ValuePair< AbstractSpimData< ? >, List< BvvStackSource< ? > > > added = addSources( bvb, pyramidal, fallbackName );
 		registerWindow( bvb, pyramidal );
+		return added;
 	}
 
 	/**
@@ -82,18 +91,19 @@ public class OmeZarrBVB
 	 * left to the sources themselves, which already carry the OME-Zarr channel
 	 * labels.
 	 */
-	static void addSources( final BigVolumeBrowser bvb, final PyramidalBdv< ? > pyramidal )
+	static ValuePair< AbstractSpimData< ? >, List< BvvStackSource< ? > > > addSources( final BigVolumeBrowser bvb, final PyramidalBdv< ? > pyramidal, final String fallbackName )
 	{
 		final List< Source< ? > > spimSources = new ArrayList<>();
 		for ( final SourceAndConverter< ? > sourceAndConverters : pyramidal.asSources() )
 			spimSources.add( sourceAndConverters.getSpimSource() );
 		final ValuePair< AbstractSpimData< ? >, List< BvvStackSource< ? > > > added =
-				bvb.addSourcesList( spimSources, pyramidal.getName(), null, bvb.dataTreeModel.getIconZarr() );
+				bvb.addSourcesList( spimSources, datasetName( pyramidal, fallbackName ), null, bvb.dataTreeModel.getIconZarr() );
 		// null means BVB turned the sources down, e.g. because of their pixel type;
 		// it has logged why, but the caller still has to hear that nothing was shown.
 		if ( added == null )
 			throw new IllegalStateException( "BigVolumeBrowser cannot display this dataset, see the log for the reason." );
 		applyChannelProperties( bvb, pyramidal.getPyramidContents(), added.getB() );
+		return added;
 	}
 
 	/**
@@ -164,11 +174,52 @@ public class OmeZarrBVB
 		bvb.addBVBListener( () -> pyramidal.registerViewer( bvb.bvvViewer ) ); // NB: a restart replaces the viewer, and this call has to register the new one. bvb.bvvViewer needs to be read again.
 	}
 	
-	public static void openURIZarrJavaBackend(final BigVolumeBrowser bvb, final URI uri)
+	public static ValuePair< AbstractSpimData< ? >, List< BvvStackSource< ? > > > openURIZarrJavaBackend(final BigVolumeBrowser bvb, final URI uri)
 	{
-		Context context = new Context();
-		OmeZarr omeZarr = new OmeZarr( uri, context, new ZarrJavaPyramidBackend() );
-		PyramidalBdv< ? > pyramidal = new PyramidalBdv<>( context, omeZarr.readContents() );
-		OmeZarrBVB.showInBVB( bvb, pyramidal );	
+		final PyramidalBdv< ? > pyramidal = readZarrJavaBackend( uri );
+		return OmeZarrBVB.showInBVB( bvb, pyramidal, nameFromURI( uri ) );	
+	}
+	
+	static String datasetName( final PyramidalBdv< ? > pyramidal, final String fallbackName )
+	{
+		final String name = pyramidal.getName();
+		if ( name != null && !name.trim().isEmpty() )
+			return name;
+		return fallbackName == null || fallbackName.isEmpty() ? "OME-Zarr" : fallbackName;
+	}
+	
+	/** last part of the path of a URI, for example "brain.zarr" **/
+	static String nameFromURI( final URI uri )
+	{
+		String path = uri.getPath();
+		if ( path == null || path.isEmpty() )
+			return uri.toString();
+		while ( path.endsWith( "/" ) && path.length() > 1 )
+			path = path.substring( 0, path.length() - 1 );
+		return path.substring( path.lastIndexOf( '/' ) + 1 );
+	}
+	
+	/** 
+	 * Reads the OME-Zarr metadata (no pixels) now, on the calling thread, 
+	 * and returns the step that adds it to BVB (to run on the Swing thread).
+	 * Kept here so that DataOpener does not load OME-Zarr plugin classes when the plugin is missing.
+	 */
+	static Supplier< ValuePair< AbstractSpimData< ? >, List< BvvStackSource< ? > > > > prepareZarrJavaBackend(final BigVolumeBrowser bvb, final URI uri)
+	{
+		final PyramidalBdv< ? > pyramidal = readZarrJavaBackend( uri );
+		return () -> showInBVB( bvb, pyramidal, nameFromURI( uri ) );
+	}
+	
+	static boolean isZarr(final URI uri)
+	{
+		return ZarrUtils.isZarr( uri );
+	}
+	
+	/** reads the OME-Zarr metadata (no pixels yet), any thread **/
+	static PyramidalBdv< ? > readZarrJavaBackend(final URI uri)
+	{
+		final Context context = new Context();
+		final OmeZarr omeZarr = new OmeZarr( uri, context, new ZarrJavaPyramidBackend() );
+		return new PyramidalBdv<>( context, omeZarr.readContents() );
 	}
 }

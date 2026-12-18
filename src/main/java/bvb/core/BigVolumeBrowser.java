@@ -45,6 +45,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 
 import javax.swing.ImageIcon;
@@ -54,6 +55,8 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import net.imglib2.RandomAccessibleInterval;
+import net.imglib2.realtransform.AffineTransform3D;
+import net.imglib2.type.numeric.RealType;
 import net.imglib2.RealInterval;
 import net.imglib2.type.numeric.ARGBType;
 import net.imglib2.type.numeric.integer.UnsignedByteType;
@@ -95,6 +98,7 @@ import bvb.gui.BVBFileDropHandler;
 import bvb.gui.BVVWindowState;
 import bvb.gui.ShapeSelectionState;
 import bvb.gui.VolumeBBoxes;
+import bvb.io.DataOpener;
 import bvb.gui.data.BVBShapeCollectionInfo;
 import bvb.gui.data.BVBSpimDataInfo;
 import bvb.gui.data.DataTreeModel;
@@ -681,6 +685,82 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			}
 			nSetup ++;
 		}
+	}
+	
+	/**
+	 * Opens an image from a path or URI without dialogs and adds it to BVB: 
+	 * BDV XML/HDF5, OME-Zarr (local or http/s3), N5 or anything Bio-Formats reads.
+	 * Call it from a background thread (it reads metadata and maybe the network); it waits until the sources are added.
+	 * See {@link DataOpener#open(BigVolumeBrowser, String)}. 
+	 * Read the pixels with {@link #getSourceRAI(BvvStackSource, int, int)}.
+	 * @return the SpimData and its BVV sources, one per channel
+	 */
+	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> openData(final String location) throws IOException
+	{
+		return DataOpener.open( this, location );
+	}
+	
+	/**
+	 * The BDV source (image data and transforms) behind a BVV source.
+	 * It is the non-volatile one: reading pixels from it waits until they are loaded,
+	 * and for chunked formats (OME-Zarr, N5, BDV HDF5) it shares the memory cache with the viewer.
+	 */
+	public Source< ? > getSpimSource(final BvvStackSource< ? > bvvSource)
+	{
+		return bvvSource.getSources().get( 0 ).getSpimSource();
+	}
+	
+	/** number of resolution levels of a source (level 0 is full resolution) **/
+	public int getNumLevels(final BvvStackSource< ? > bvvSource)
+	{
+		return getSpimSource( bvvSource ).getNumMipmapLevels();
+	}
+	
+	/**
+	 * Pixels of one timepoint and resolution level of a source, as a 3D image (x, y, z) in voxel coordinates.
+	 * Reading waits until the data is loaded (no blank blocks), and uses the same cache as the viewer 
+	 * for chunked formats, so wrap a region of it (for example with {@code Views.interval}) and copy it 
+	 * for tracing rather than reading the whole of a big level. 
+	 * Use {@link #getSourceTransform(BvvStackSource, int, int)} to go from voxels to world (calibrated) coordinates.
+	 * Any thread.
+	 * @param timePoint timepoint index (as in the BVB time slider)
+	 * @param level resolution level, 0 is full resolution, see {@link #getNumLevels(BvvStackSource)}
+	 * @throws IllegalArgumentException if the source has no data at this timepoint or level
+	 */
+	@SuppressWarnings( "unchecked" )
+	public < T extends RealType< T > > RandomAccessibleInterval< T > getSourceRAI(final BvvStackSource< ? > bvvSource, final int timePoint, final int level)
+	{
+		final Source< ? > src = getSpimSource( bvvSource );
+		if(level < 0 || level >= src.getNumMipmapLevels())
+			throw new IllegalArgumentException( "Level " + level + " does not exist, source " + src.getName() + " has " + src.getNumMipmapLevels() + " levels." );
+		if(!src.isPresent( timePoint ))
+			throw new IllegalArgumentException( "Source " + src.getName() + " has no data at timepoint " + timePoint + "." );
+		return ( RandomAccessibleInterval< T > ) src.getSource( timePoint, level );
+	}
+	
+	/**
+	 * Voxel to world (calibrated) transform of a timepoint and level of a source, as displayed: 
+	 * it includes the file's calibration and any transform applied in BVB (Transform card). 
+	 * Skeleton and shape coordinates are in this world space.
+	 */
+	public AffineTransform3D getSourceTransform(final BvvStackSource< ? > bvvSource, final int timePoint, final int level)
+	{
+		final AffineTransform3D transform = new AffineTransform3D();
+		getSpimSource( bvvSource ).getSourceTransform( timePoint, level, transform );
+		return transform;
+	}
+	
+	/** 
+	 * Size of a voxel of this level in world units along the voxel x, y and z axes
+	 * (lengths of the transform's columns, so it holds for rotated data too). Unit: {@code getSpimSource(src).getVoxelDimensions().unit()}.
+	 */
+	public double[] getVoxelSize(final BvvStackSource< ? > bvvSource, final int timePoint, final int level)
+	{
+		final AffineTransform3D t = getSourceTransform( bvvSource, timePoint, level );
+		final double [] size = new double[3];
+		for(int d = 0; d < 3; d++)
+			size[d] = Math.sqrt( t.get( 0, d ) * t.get( 0, d ) + t.get( 1, d ) * t.get( 1, d ) + t.get( 2, d ) * t.get( 2, d ) );
+		return size;
 	}
 	
 	/** nType 0 - BDV, nType 1 - BioFormats/TIF **/
