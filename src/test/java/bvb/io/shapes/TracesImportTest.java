@@ -106,6 +106,10 @@ public class TracesImportTest
 		final SkeletonData f2 = frames.get( 2 );
 		assertEquals( 1, f2.numBranches() );
 		assertEquals( SkeletonData.TYPE_AXON, f2.getBranch( 7 ).getType() );
+		
+		//all paths of frame 1 form one tree (neuron)
+		assertEquals( 1, f1.splitTrees().size() );
+		assertEquals( "Path 3", traces.getBranchNames().get( 3 ) );
 	}
 	
 	@Test

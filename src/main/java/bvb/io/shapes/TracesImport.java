@@ -76,6 +76,8 @@ public class TracesImport
 	
 	private String units = "";
 	
+	private final Map<Integer, String> names = new HashMap<>();
+	
 	/** one SNT path as read from the file **/
 	static final class PathRecord
 	{
@@ -109,6 +111,12 @@ public class TracesImport
 		return Collections.unmodifiableList( warnings );
 	}
 	
+	/** names of the paths of the last read file, by branch (path) id **/
+	public Map<Integer, String> getBranchNames()
+	{
+		return Collections.unmodifiableMap( names );
+	}
+	
 	/** spacing units of the file (for example µm) **/
 	public String getUnits()
 	{
@@ -128,6 +136,7 @@ public class TracesImport
 	public TreeMap<Integer, SkeletonData> read(final InputStream input) throws IOException
 	{
 		warnings.clear();
+		names.clear();
 		units = "";
 		final InputStream in = input.markSupported() ? input : new BufferedInputStream( input );
 		//gzip magic number
@@ -354,6 +363,8 @@ public class TracesImport
 			if(argb == null && bColorByType)
 				argb = SkeletonData.typeColor( p.swcType );
 			
+			if(!p.name.isEmpty())
+				names.put( p.id, p.name );
 			final SkeletonData data = out.computeIfAbsent( p.frame, f -> new SkeletonData() );
 			data.addBranch( p.id, 
 					nodes.xyz.toArray(), 

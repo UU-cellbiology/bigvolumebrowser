@@ -43,6 +43,7 @@ import javax.swing.TransferHandler;
 import bvb.core.BVBSettings;
 import bvb.core.BigVolumeBrowser;
 import bvb.gui.data.PanelAddSources;
+import bvb.io.shapes.BigTraceImport;
 import bvb.gui.shapes.PanelAddShapes;
 import bvb.io.shapes.PLYHeader;
 import ij.IJ;
@@ -241,6 +242,10 @@ public class BVBFileDropHandler extends TransferHandler
 		case "h5":
 			return DropKind.H5;
 		case "csv":
+			//BigTrace ROIs or interpolated traces
+			if(BigTraceImport.detectFormat( f ) != BigTraceImport.FORMAT_UNKNOWN)
+				return DropKind.SKELETON;
+			return DropKind.SPOTS_TABLE;
 		case "tsv":
 		case "txt":
 			return DropKind.SPOTS_TABLE;

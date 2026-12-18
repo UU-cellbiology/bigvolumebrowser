@@ -1,0 +1,6 @@
+ROI_Number,X_coord,Y_coord,Z_coord,Radius,ROI_Name,ROI_Type,ROI_Group,ROI_TimePoint
+1,0.0,0.0,0.0,0.5,trace1,LineTrace,*undefined*,0
+1,0.5,0.0,0.0,0.5,trace1,LineTrace,*undefined*,0
+1,1.0,0.0,0.0,0.5,trace1,LineTrace,*undefined*,0
+2,0.0,1.0,0.0,0.25,name,with comma,Polyline,other,1
+2,0.0,2.0,0.0,0.25,name,with comma,Polyline,other,1

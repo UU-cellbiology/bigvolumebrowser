@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeMap;
@@ -66,6 +67,7 @@ import bvb.gui.NumberField;
 import bvb.io.shapes.GltfImporter;
 import bvb.io.shapes.LASImport;
 import bvb.io.shapes.PLYImport;
+import bvb.io.shapes.BigTraceImport;
 import bvb.io.shapes.SWCImport;
 import bvb.io.shapes.TracesImport;
 import bvb.io.shapes.SpotsParser;
@@ -405,7 +407,7 @@ public class PanelAddShapes extends JPanel
         JFileChooser chooser = new JFileChooser(BVBSettings.lastDir);
         chooser.setDialogTitle( "Open Traces (Neurons, Filaments)" );
         FileNameExtensionFilter filter = new FileNameExtensionFilter(
-                "Traces (SWC, SNT .traces)", "swc", "traces");
+                "Traces (SWC, SNT .traces, BigTrace .csv)", "swc", "traces", "csv");
         chooser.setFileFilter(filter);
         
         int returnVal = chooser.showOpenDialog(null);
@@ -418,30 +420,43 @@ public class PanelAddShapes extends JPanel
         }
 	}
 	
-	/** loads skeletons (neuron tracings) from an SWC or SNT .traces file, in a background thread **/
+	/** loads skeletons (neuron tracings, filaments) from an SWC, SNT .traces 
+	 * or BigTrace (ROIs or interpolated traces) csv file, in a background thread **/
 	public void loadSkeletonFile(final File file)
 	{
 		bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "Loading " + file.getName() + ",\nplease wait...", 3000, TextPosition.CENTER, BVBSettings.canvasOverlayColor )  );
 		new Thread(() -> {
-			final boolean bTraces = file.getName().toLowerCase().endsWith( ".traces" );
-			final String sFormat = bTraces ? "SNT traces" : "SWC";
-			//skeletons by frame (1-based), SWC has one
-			final TreeMap<Integer, SkeletonData> frames;
+			final String sName = file.getName().toLowerCase();
+			final boolean bTraces = sName.endsWith( ".traces" );
+			final boolean bSWC = sName.endsWith( ".swc" );
+			final String sFormat = bTraces ? "SNT traces" : (bSWC ? "SWC" : "BigTrace");
+			//skeletons by BVB time point (starting at 0), SWC has one
+			final TreeMap<Integer, SkeletonData> frames = new TreeMap<>();
+			//names of branches (SNT paths, BigTrace ROIs) by id
+			final Map<Integer, String> branchNames = new HashMap<>();
 			List<String> warnings;
 			try
 			{
 				if(bTraces)
 				{
 					final TracesImport traces = new TracesImport();
-					frames = traces.read( file.getPath() );
+					//SNT frames start at 1
+					traces.read( file.getPath() ).forEach( (frame, data) -> frames.put( Math.max( 0, frame - 1 ), data ) );
 					warnings = traces.getWarnings();
+					branchNames.putAll( traces.getBranchNames() );
+				}
+				else if(bSWC)
+				{
+					final SWCImport swc = new SWCImport();
+					frames.put( 0, swc.read( file.getPath() ) );
+					warnings = swc.getWarnings();
 				}
 				else
 				{
-					final SWCImport swc = new SWCImport();
-					frames = new TreeMap<>();
-					frames.put( 1, swc.read( file.getPath() ) );
-					warnings = swc.getWarnings();
+					final BigTraceImport bigTrace = new BigTraceImport();
+					frames.putAll( bigTrace.read( file.getPath() ) );
+					warnings = bigTrace.getWarnings();
+					branchNames.putAll( bigTrace.getBranchNames() );
 				}
 			}
 			catch ( Exception exc )
@@ -461,35 +476,121 @@ public class PanelAddShapes extends JPanel
 			}
 			int nNodes = 0;
 			int nBranches = 0;
-			for(final SkeletonData data : frames.values())
+			//connected trees (neurons, BigTrace ROIs) of each time point
+			final TreeMap<Integer, List<SkeletonData>> trees = new TreeMap<>();
+			int nTrees = 0;
+			for(final Entry<Integer, SkeletonData> frame : frames.entrySet())
 			{
-				nNodes += data.numNodes();
-				nBranches += data.numBranches();
+				nNodes += frame.getValue().numNodes();
+				nBranches += frame.getValue().numBranches();
+				final List<SkeletonData> split = frame.getValue().splitTrees();
+				trees.put( frame.getKey(), split );
+				nTrees += split.size();
 			}
-			IJ.log( "Loaded " + file.getName() + ": " + nNodes + " nodes, " + nBranches + " branches"
-					+ (frames.size() > 1 ? ", " + frames.size() + " frames." : ".") );
+			IJ.log( "Loaded " + file.getName() + ": " + nNodes + " nodes, " + nBranches + " branches, " + nTrees + " trace" + (nTrees > 1 ? "s" : "")
+					+ (frames.size() > 1 ? ", " + frames.size() + " time points (" + frames.firstKey() + "-" + frames.lastKey() + ")." : ".") );
 			
-			if(frames.size() == 1)
+			//more than one trace at some time point: one object or each separately?
+			boolean bGroup = true;
+			if(nTrees > frames.size())
 			{
-				//one frame: show at all time points
+				final boolean [] answer = new boolean [] {true, false};
+				try
+				{
+					SwingUtilities.invokeAndWait( () ->
+					{
+						answer[1] = askGroupTraces( answer );
+					});
+				}
+				catch ( Exception e )
+				{
+					return;
+				}
+				if(!answer[1])
+					return;
+				bGroup = answer[0];
+			}
+			
+			final boolean bTimeLapse = frames.size() > 1;
+			if(bGroup && !bTimeLapse)
+			{
+				//one object at all time points
 				bvb.addSkeleton( file.getName(), frames.firstEntry().getValue(), BVBSettings.bFocusOnSourcesOnLoad );
 				return;
 			}
-			//one skeleton per frame, in one group
 			final List<BasicShape> skeletons = new ArrayList<>();
-			for(final Entry<Integer, SkeletonData> frame : frames.entrySet())
+			if(bGroup)
 			{
-				final SkeletonShape skeleton = new SkeletonShape( frame.getValue(), file.getName() + " frame " + frame.getKey() );
-				skeleton.setTimePoint( Math.max( 0, frame.getKey() - 1 ) );
-				skeletons.add( skeleton );
+				//one skeleton per time point
+				for(final Entry<Integer, SkeletonData> frame : frames.entrySet())
+				{
+					final SkeletonShape skeleton = new SkeletonShape( frame.getValue(), file.getName() + " t" + frame.getKey() );
+					skeleton.setTimePoint( frame.getKey() );
+					skeletons.add( skeleton );
+				}
 			}
-			final int nMaxTP = Math.max( 1, frames.lastKey() );
+			else
+			{
+				//each trace separately, named after its root branch
+				for(final Entry<Integer, List<SkeletonData>> frame : trees.entrySet())
+				{
+					for(final SkeletonData tree : frame.getValue())
+					{
+						final int rootId = rootBranchId( tree );
+						String sTraceName = branchNames.get( rootId );
+						if(sTraceName == null || sTraceName.trim().isEmpty())
+							sTraceName = "trace " + rootId;
+						if(bTimeLapse)
+							sTraceName += " t" + frame.getKey();
+						final SkeletonShape skeleton = new SkeletonShape( tree, sTraceName );
+						if(bTimeLapse)
+							skeleton.setTimePoint( frame.getKey() );
+						skeletons.add( skeleton );
+					}
+				}
+			}
+			final int nMaxTP = frames.lastKey() + 1;
 			SwingUtilities.invokeLater( () -> 
 			{
-				bvb.bvvViewer.setNumTimepoints( Math.max( nMaxTP, bvb.bvvViewer.state().getNumTimepoints() ) );
+				if(bTimeLapse)
+					bvb.bvvViewer.setNumTimepoints( Math.max( nMaxTP, bvb.bvvViewer.state().getNumTimepoints() ) );
 				bvb.addShapes( skeletons, file.getName(), BVBSettings.bFocusOnSourcesOnLoad );
 			});
 		}, "BVB skeleton import").start();
+	}
+	
+	/** asks whether traces of a file are loaded as one object (answer[0] true) or separately; returns false on cancel **/
+	static boolean askGroupTraces(final boolean [] answer)
+	{
+		final JPanel pSettings = new JPanel(new GridBagLayout());
+		final GridBagConstraints gbc = new GridBagConstraints();
+		final String[] sOptions = { "Group traces into single object", "Each trace separately" };
+		final JComboBox<String> cbGroup = new JComboBox<>(sOptions);
+		cbGroup.setSelectedIndex( Prefs.get( "BVB.bGroupTraces", true ) ? 0 : 1 );
+		gbc.gridx = 0;
+		gbc.gridy = 0;	
+		GBCHelper.alighLoose(gbc);
+		pSettings.add( new JLabel("Multiple traces:"), gbc );
+		gbc.gridx++;
+		pSettings.add( cbGroup, gbc );
+		final int reply = JOptionPane.showConfirmDialog( null, pSettings, "Loading traces options", 
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE );
+		if(reply != JOptionPane.OK_OPTION)
+			return false;
+		answer[0] = cbGroup.getSelectedIndex() == 0;
+		Prefs.set( "BVB.bGroupTraces", answer[0] );
+		return true;
+	}
+	
+	/** id of the first branch without a parent in this tree (its root) **/
+	static int rootBranchId(final SkeletonData tree)
+	{
+		for(final SkeletonData.Branch br : tree.branches())
+		{
+			if(br.getParentId() == SkeletonData.NO_PARENT || tree.getBranch( br.getParentId() ) == null)
+				return br.getId();
+		}
+		return tree.branches().get( 0 ).getId();
 	}
 	
 	/** loads mesh file, format is determined by extension (stl, ply, wrl, gltf, glb) **/

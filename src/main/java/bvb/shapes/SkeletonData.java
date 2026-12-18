@@ -30,8 +30,12 @@ package bvb.shapes;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import net.imglib2.FinalRealInterval;
 import net.imglib2.RealInterval;
@@ -218,6 +222,61 @@ public class SkeletonData
 		branches.put( id, br );
 		nTotalNodes += nNodes;
 		return this;
+	}
+	
+	/**
+	 * Splits the skeleton into connected trees: one SkeletonData per root branch 
+	 * with all its descendants, in the order the trees first appear. 
+	 * A branch whose parent is missing (or that is part of a parent loop) starts its own tree.
+	 * Branch data is shared, not copied (it cannot be changed).
+	 */
+	public List<SkeletonData> splitTrees()
+	{
+		final Map<Integer, Integer> rootOf = new HashMap<>();
+		final LinkedHashMap<Integer, SkeletonData> trees = new LinkedHashMap<>();
+		for(final Branch br : branches.values())
+		{
+			final int root = findRoot( br.id, rootOf );
+			final SkeletonData tree = trees.computeIfAbsent( root, r -> new SkeletonData() );
+			tree.branches.put( br.id, br );
+			tree.nTotalNodes += br.size();
+		}
+		return new ArrayList<>( trees.values() );
+	}
+	
+	/** root branch id of the tree of a branch **/
+	private int findRoot(final int id, final Map<Integer, Integer> rootOf)
+	{
+		final List<Integer> chain = new ArrayList<>();
+		final Set<Integer> seen = new HashSet<>();
+		int current = id;
+		int root;
+		while(true)
+		{
+			final Integer known = rootOf.get( current );
+			if(known != null)
+			{
+				root = known;
+				break;
+			}
+			if(!seen.add( current ))
+			{
+				//parent loop: the branch we started from is the root
+				root = id;
+				break;
+			}
+			chain.add( current );
+			final Branch br = branches.get( current );
+			if(br.parentId == NO_PARENT || br.parentId == current || !branches.containsKey( br.parentId ))
+			{
+				root = current;
+				break;
+			}
+			current = br.parentId;
+		}
+		for(final Integer c : chain)
+			rootOf.put( c, root );
+		return root;
 	}
 	
 	/** adds a branch of one color **/
