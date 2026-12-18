@@ -87,6 +87,8 @@ public class PanelAddShapes extends JPanel
 	
 	final JButton butMesh;
 	
+	final JButton butTraces;
+	
 	final BigVolumeBrowser bvb;
 	
 	public PanelAddShapes(final BigVolumeBrowser bvb_)
@@ -105,8 +107,14 @@ public class PanelAddShapes extends JPanel
 		icon_path = this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "mesh.png");
 	    tabIcon = new ImageIcon(icon_path);
 	    butMesh = new JButton(tabIcon);
-	    butMesh.setToolTipText("Import meshes or skeletons (SWC, SNT traces)");
+	    butMesh.setToolTipText("Import meshes");
 	    butMesh.addActionListener( (e)->loadMeshDialog());				
+	    
+		icon_path = this.getClass().getResource(BVBSettings.sIconPath + BVBSettings.sUITheme + "traces.png");
+	    tabIcon = new ImageIcon(icon_path);
+	    butTraces = new JButton(tabIcon);
+	    butTraces.setToolTipText("Import traces (neurons, filaments)");
+	    butTraces.addActionListener( (e)->loadTracesDialog());				
 	    
 	    gbc.insets = new Insets(4,3,4,3);
 
@@ -117,6 +125,9 @@ public class PanelAddShapes extends JPanel
 
 	    gbc.gridx++;
 	    this.add( butMesh,gbc);
+
+	    gbc.gridx++;
+	    this.add( butTraces,gbc);
 
 	}
 	
@@ -374,9 +385,9 @@ public class PanelAddShapes extends JPanel
 	void loadMeshDialog()
 	{
         JFileChooser chooser = new JFileChooser(BVBSettings.lastDir);
-        chooser.setDialogTitle( "Open Mesh or Skeleton Data" );
+        chooser.setDialogTitle( "Open Mesh Data" );
         FileNameExtensionFilter filter = new FileNameExtensionFilter(
-                "Mesh and skeleton files", "stl", "ply", "wrl", "glb", "gltf", "swc", "traces");
+                "Mesh files", "stl", "ply", "wrl", "glb", "gltf");
         chooser.setFileFilter(filter);
         
         int returnVal = chooser.showOpenDialog(null);
@@ -386,6 +397,24 @@ public class PanelAddShapes extends JPanel
             BVBSettings.lastDir = chooser.getSelectedFile().getParent();
             Prefs.set( "BVB.lastDir",  BVBSettings.lastDir );
             loadMeshFile( chooser.getSelectedFile() );
+        }
+	}
+	
+	void loadTracesDialog()
+	{
+        JFileChooser chooser = new JFileChooser(BVBSettings.lastDir);
+        chooser.setDialogTitle( "Open Traces (Neurons, Filaments)" );
+        FileNameExtensionFilter filter = new FileNameExtensionFilter(
+                "Traces (SWC, SNT .traces)", "swc", "traces");
+        chooser.setFileFilter(filter);
+        
+        int returnVal = chooser.showOpenDialog(null);
+        
+        if(returnVal == JFileChooser.APPROVE_OPTION) 
+        {
+            BVBSettings.lastDir = chooser.getSelectedFile().getParent();
+            Prefs.set( "BVB.lastDir",  BVBSettings.lastDir );
+            loadSkeletonFile( chooser.getSelectedFile() );
         }
 	}
 	
