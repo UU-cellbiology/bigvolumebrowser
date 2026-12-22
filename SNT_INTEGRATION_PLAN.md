@@ -38,6 +38,7 @@ Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegrat
 |---|---|
 | `573281aa` | `sc.fiji.snt.viewer.Bvb`: BVB viewer, 3D tab row with BVB's logo, sync from `updateNonTracingViewers()`, BVB as an optional dependency |
 | `32a40b4a` | Make SNT compile with Eclipse's compiler (two lines in `SNTUI` and `Bvv`; also worth sending upstream on its own) |
+| `b7a4d19d` | Bookmarks and annotations as spots (`BookmarkManager` accessor and change listeners) |
 
 Related release: bvv-playground 0.6.6 (its range slider called a FlatLaf method whose signature changed in 3.8).
 
@@ -213,7 +214,7 @@ Notes from testing:
 | Colours | ✅ | As SNT's BVV overlay: custom path colour, otherwise the selected/deselected path colour; node colours win. A tree whose geometry did not change (hash of nodes, radii, joins) is only recoloured (`recolorSkeleton`). |
 | Sync trigger | ✅ | `SNT.updateNonTracingViewers()` (called by `updateAllViewers()`) syncs BVB when its window is open, like sciview and the Reconstruction Viewer. |
 | 3D tab row | ✅ | "BigVolumeBrowser:" section under Big Volume Viewer, with BVB's logo (`gui/bvb-logo.svg`, redrawn from BVB's PNG), "Open BVB" (asks to enable the BVB integration if missing; opens BVB, adds the image and the paths) and "Sync Changes". |
-| Annotations and markers → spots | ⬜ | |
+| Bookmarks and annotations → spots | ✅ (SNT `b7a4d19d`) | SNT's Bookmarks tab (the BVV viewer calls them "markers") is shown as a `Spots` layer, "SNT bookmarks": colour (yellow if unset), radius (default five times the smallest voxel size), one shape per frame for time-lapse images. It follows the tab through a change listener (coalesced, about 0.1 s). Needed a small public accessor in SNT's `BookmarkManager` (`Marker` record, `getMarkers()`, `add/removeChangeListener`), since its `Bookmark` class is package-private. Scripts get named layers like the BVV annotation overlay: `setAnnotations(name, points, radius, color)` (or per-point radii, colours and frames), `removeAnnotations(name)`, `getAnnotations()`. `sync()` syncs paths and bookmarks; both sync buttons use it. Tested 22 Dec 2026 with `OP_1`: bookmarks added before and after opening BVB, a custom colour and size, clearing the tab, a 49-point script layer. Not shown yet: detector seeds and tracing highlights (Phase 5b). |
 | Timepoints | 🟡 | BVB starts at SNT's frame; no two-way link yet |
 | Close and restart | ✅ BVB side | Host clears its skeleton list when BVB closes; "Open BVB" reopens it |
 | BVB on SNT's classpath | ✅ local | `bigvolumebrowser` 0.2.5-SNAPSHOT as an `<optional>` dependency in SNT's `pom.xml`, installed locally with `mvn install` from this branch (it brings bvv-playground 0.6.6). At runtime it is used only if `Integration.BVB` is available (SNT already had that entry). Before SNT can merge this, BVB needs a release that SNT can pin. |
@@ -263,7 +264,7 @@ Notes from testing:
 
 Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor).
 
-1. **Finish Phase 5a** in the SNT fork: annotations and markers as spots, a two-way timepoint link (`BVBHost.timePointChanged` back to SNT), stream mode, hidden and "only selected" paths. Then share it with Tiago: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, and agree on a BVB release for SNT to pin.
+1. **Finish Phase 5a** in the SNT fork: a two-way timepoint link (`BVBHost.timePointChanged` back to SNT), stream mode, hidden and "only selected" paths. Then share it with Tiago: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, and agree on a BVB release for SNT to pin.
 2. **Picking** (Phase 4): click ray, ray to volume (maximum intensity and volumetric), ray to skeleton.
 3. **Interactive tracing in the BVB viewer** (Phase 5b), using picking and the transient skeleton.
 4. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene, measured through SNT's viewer now that Phase 5a works. Make end caps cheaper if spheres dominate.
