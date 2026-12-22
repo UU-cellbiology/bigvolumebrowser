@@ -1,6 +1,6 @@
 # SNT ↔ BVB integration: plan and status
 
-Updated 18 Dec 2026 (Phases 1, 2 and 3b done on the BVB side, Phase 3 mostly done; order changed: SNT's updatable viewer comes before picking). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
+Updated 22 Dec 2026 (Phases 1, 2 and 3b done on the BVB side, Phase 3 mostly done; Phase 5a works in a local SNT fork: SNT shows its image and paths in BVB and keeps them in sync). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
 
 Commits on the branch so far:
 
@@ -27,6 +27,19 @@ Commits on the branch so far:
 | `482fca9` | `BVBHost` hook for programs embedding BVB |
 | `e4e4580` | Open data without dialogs and read source pixels (Phase 3b) |
 | `67d9c3c` | Save the OME-Zarr reader choice from the dialog (unrelated bug found on the way) |
+| `6a8dfe7` | Plan: SNT updatable viewer before picking |
+| `d8bd23d` | Plan: Phase 5a written in SNT |
+| `df3398e` | Plan: Phase 5a viewer in SNT works |
+| `9563aa0` | bvv-playground 0.6.6 (range slider works with SNT's FlatLaf 3.8) |
+
+Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, not pushed):
+
+| Commit | What |
+|---|---|
+| `573281aa` | `sc.fiji.snt.viewer.Bvb`: BVB viewer, 3D tab row with BVB's logo, sync from `updateNonTracingViewers()`, BVB as an optional dependency |
+| `32a40b4a` | Make SNT compile with Eclipse's compiler (two lines in `SNTUI` and `Bvv`; also worth sending upstream on its own) |
+
+Related release: bvv-playground 0.6.6 (its range slider called a FlatLaf method whose signature changed in 3.8).
 
 Legend: ✅ done · 🟡 partly done · ⬜ not started
 
@@ -185,7 +198,12 @@ A BVB viewer in SNT that shows SNT's image and paths and stays up to date as the
 
 Started 18 Dec 2026 in a local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, from `ekatrukha/SNT`). Builds with Maven (JDK 21). **Tested** 18 Dec 2026 with `OP_1.tif` and `OP_1.traces` (49 paths, one tree): "Open BVB" in the 3D tab opens BVB in about 8 s with the image and the arbor; the tubes lie exactly on the neuron in the volume; selecting paths recolours them, deleting a path and changing a path colour update BVB through `updateAllViewers()`, and BVB's "Sync with SNT" button works.
 
-Notes from testing: SNT has to run with `--add-opens=java.base/java.lang=ALL-UNNAMED` outside Fiji (ImageJ patcher on Java 21). Eclipse's compiler rejects SNT's existing `case (CONSTANT) ->` switch labels in `SNTUI` (javac accepts them) and writes classes with "Unresolved compilation problems" into `target/classes`; build SNT with Maven, not Eclipse.
+Notes from testing:
+
+- SNT has to run with `--add-opens=java.base/java.lang=ALL-UNNAMED` outside Fiji (ImageJ patcher on Java 21).
+- Eclipse's compiler (ECJ 3.43) rejected two lines of SNT that javac accepts: `case (A), (B) ->` in `SNTUI`, and `showImgPlus(Collections.singletonList((ImgPlus) img))` in `Bvv`. Eclipse then wrote classes with "Unresolved compilation problems" into `target/classes`. Fixed in the fork (`32a40b4a`); all of SNT now compiles with ECJ and with Maven.
+- SNT pins FlatLaf 3.8 (pom-scijava has 3.5.1). FlatLaf 3.8 changed `FlatSliderUI.paintThumb(...)`, so bvv-playground 0.6.5's range slider threw `NoSuchMethodError` when BVB's source brightness slider was painted inside SNT. Fixed in bvv-playground 0.6.6 (thumbs painted through FlatLaf's own `paintThumb(Graphics)`, which works with 3.5 and 3.8); BVB uses 0.6.6 (`9563aa0`). Every other FlatLaf call in bvv-playground and BVB was checked against 3.8.
+- Rechecked 22 Dec 2026 with bvv-playground 0.6.6: BVB's Sources and Sources render panels paint under SNT's FlatLaf Light, sync still works.
 
 | Item | Status | Notes |
 |---|---|---|
@@ -198,7 +216,9 @@ Notes from testing: SNT has to run with `--add-opens=java.base/java.lang=ALL-UNN
 | Annotations and markers → spots | ⬜ | |
 | Timepoints | 🟡 | BVB starts at SNT's frame; no two-way link yet |
 | Close and restart | ✅ BVB side | Host clears its skeleton list when BVB closes; "Open BVB" reopens it |
-| BVB on SNT's classpath | ✅ local | `bigvolumebrowser` 0.2.5-SNAPSHOT as an `<optional>` dependency in SNT's `pom.xml`, installed locally with `mvn install` from this branch. At runtime it is used only if `Integration.BVB` is available (SNT already had that entry). |
+| BVB on SNT's classpath | ✅ local | `bigvolumebrowser` 0.2.5-SNAPSHOT as an `<optional>` dependency in SNT's `pom.xml`, installed locally with `mvn install` from this branch (it brings bvv-playground 0.6.6). At runtime it is used only if `Integration.BVB` is available (SNT already had that entry). Before SNT can merge this, BVB needs a release that SNT can pin. |
+| Stream mode | ⬜ | No `ImagePlus`: show SNT's own sources, or `openData` on the file SNT streams from |
+| Path Manager display options | ⬜ | Hidden paths and "only selected" are ignored for now |
 
 **Done when:** SNT opens an image and its traces in BVB, and adding, deleting, editing and recolouring paths in SNT, and changing the timepoint, show up in BVB.
 
@@ -235,16 +255,18 @@ Notes from testing: SNT has to run with `--add-opens=java.base/java.lang=ALL-UNN
 - Overlay texts ("Drop files here...", "Loading…") were added to the viewer from non-Swing threads (startup, glTF and WRL loading), which could throw `ConcurrentModificationException` while painting. Now `bvb.showOverlayText` adds them on the Swing thread (`3548f5a`). A sturdier fix would be a `CopyOnWriteArrayList` for the overlay list in bvv-playground.
 - OME-Zarr reader dialog: "Do not show this dialog again" was never saved (`Prefs.get` instead of `Prefs.set`) (`67d9c3c`).
 - OME-Zarr without a name in its metadata showed an empty row in the data tree; now named after its folder (`e4e4580`).
+- bvv-playground range slider: `NoSuchMethodError` with FlatLaf 3.8 (SNT's version). Fixed in bvv-playground 0.6.6, used from `9563aa0`.
+- SNT (in the fork, `32a40b4a`): two lines Eclipse's compiler rejects.
 - Not fixed: the WRL options dialog is opened from a background thread.
 
 ## Suggested next steps
 
 Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor).
 
-1. **SNT's updatable BVB viewer** (Phase 5a). Share the branch with Tiago (push it, or he runs `mvn install` locally), agree who writes the SNT side, and wire up image, path sync, recolour, spots and timepoints. Fix on the BVB side whatever this turns up.
+1. **Finish Phase 5a** in the SNT fork: annotations and markers as spots, a two-way timepoint link (`BVBHost.timePointChanged` back to SNT), stream mode, hidden and "only selected" paths. Then share it with Tiago: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, and agree on a BVB release for SNT to pin.
 2. **Picking** (Phase 4): click ray, ray to volume (maximum intensity and volumetric), ray to skeleton.
 3. **Interactive tracing in the BVB viewer** (Phase 5b), using picking and the transient skeleton.
-4. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene, measured through SNT's viewer once Phase 5a works. Make end caps cheaper if spheres dominate.
+4. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene, measured through SNT's viewer now that Phase 5a works. Make end caps cheaper if spheres dominate.
 5. **Rest of Phase 3** when sync speed asks for it: per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`.
 
 **Later, optional:** colour by type or value (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes. Decided 18 Dec 2026 to leave it for much later; SNT can already colour paths itself and send ARGB. "Shape removed by the user" event: waits until BVB lets the user remove shapes.
@@ -257,5 +279,8 @@ Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, th
 - Should SNT add each tree as its own data-panel entry, or many trees as one group (`addSkeletons(list, groupName)`)? File import now offers both (one object, or one per tree), and `SkeletonData.splitTrees()` is public if SNT wants to split.
 - Do SNT paths with radius 0 need a fixed default radius (world units) rather than the automatic one?
 - The ownership split in "BVB → SNT: events and who owns what": SNT owns data and per-path colours, BVB owns the display style. Does SNT want to mirror or save the display style (then it needs the generic "setting changed" event)?
-- New order: an updatable BVB viewer in SNT first (Phase 5a), then picking and interactive tracing. Who writes the SNT side, and in which branch?
+- New order: an updatable BVB viewer in SNT first (Phase 5a), then picking and interactive tracing. The SNT side is started in Eugene's fork (`ekatrukha/SNT`, branch `BVBintegration`): does Tiago want it as a PR, or take it over?
+- SNT pins FlatLaf 3.8 while pom-scijava has 3.5.1; libraries built against 3.5 can break inside SNT (bvv-playground's slider did). Worth knowing when SNT bumps FlatLaf again.
+- Eclipse fix (`32a40b4a`): two lines in `SNTUI` and `Bvv` that ECJ rejects; a small PR on its own.
+- Which BVB version should SNT pin, and when: SNT needs a BVB release with the hosted API before it can merge the viewer.
 - Which look should SNT's viewer start with: tubes, or lines (lighter for large reconstructions), and node spheres on or off?
