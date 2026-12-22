@@ -40,6 +40,7 @@ Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegrat
 | `32a40b4a` | Make SNT compile with Eclipse's compiler (two lines in `SNTUI` and `Bvv`; also worth sending upstream on its own) |
 | `b7a4d19d` | Bookmarks and annotations as spots (`BookmarkManager` accessor and change listeners) |
 | `8ac644dd` | Two-way timepoint link with SNT's image window |
+| `a3ae3782` | SNT Stream data in BVB (shared sources, timepoint linked with SNT's stream viewer) |
 
 Related release: bvv-playground 0.6.6 (its range slider called a FlatLaf method whose signature changed in 3.8).
 
@@ -219,7 +220,7 @@ Notes from testing:
 | Timepoints | ✅ (SNT `8ac644dd`) | Two-way link for time-lapse images, through the T slider of SNT's image window: moving it moves BVB's time slider (ImageJ `ImageListener`), and moving BVB's slider moves it (`BVBHost.timePointChanged` → `ImagePlus.setT`), as if the user did it. SNT's frame for tracing still changes the SNT way (starting a path at that frame, or "Change C,T"). Both sides check the current value first, so they do not loop. BVB opens at the image window's frame. Paths, skeletons and bookmarks show only at their own frame. Tested 22 Dec 2026 with a 3-frame image made from `OP_1`: image T 3 → BVB t 2, BVB t 1 → image T 2, image T 1 → BVB t 0. Stream mode (no `ImagePlus`) is not linked yet. |
 | Close and restart | ✅ BVB side | Host clears its skeleton list when BVB closes; "Open BVB" reopens it |
 | BVB on SNT's classpath | ✅ local | `bigvolumebrowser` 0.2.5-SNAPSHOT as an `<optional>` dependency in SNT's `pom.xml`, installed locally with `mvn install` from this branch (it brings bvv-playground 0.6.6). At runtime it is used only if `Integration.BVB` is available (SNT already had that entry). Before SNT can merge this, BVB needs a release that SNT can pin. |
-| Stream mode | ⬜ | No `ImagePlus`: show SNT's own sources, or `openData` on the file SNT streams from |
+| Stream mode | ✅ (SNT `a3ae3782`) | `showSNTImage()` → `showStreamedData()`: the sources of SNT's stream viewer (BVV or BDV, `getActiveBigViewer()`) are added to BVB with `addSourcesList` (one call per pixel type), with their colours and display ranges. The `Source` objects are shared: same transforms (paths line up as in SNT's viewer), all resolution levels, and N5/Zarr cell caches reused, so nothing is loaded twice. Timepoints are linked both ways with that viewer (its `ViewerState` listener ↔ `BVBHost.timePointChanged`); SNT's frame follows the viewer as usual. Paths are split per frame when the viewer has several timepoints. No SNT change outside `Bvb` (same package as the viewer). Tested 22 Dec 2026: a 3-frame OME-Zarr made from `OP_1`, opened with SNT's big data loader (BVV, tracing on): one source with 4 levels and 3 timepoints in BVB, arbor on the neuron; SNT viewer t 2 → BVB t 2 (SNT frame 3), BVB t 1 → SNT viewer t 1 (SNT frame 2). Not tested: BDV as the stream viewer, several channels, remote data. |
 | Path Manager display options | ⬜ | Hidden paths and "only selected" are ignored for now |
 
 **Done when:** SNT opens an image and its traces in BVB, and adding, deleting, editing and recolouring paths in SNT, and changing the timepoint, show up in BVB.
@@ -265,7 +266,7 @@ Notes from testing:
 
 Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor).
 
-1. **Finish Phase 5a** in the SNT fork: stream mode (image, timepoint link), hidden and "only selected" paths. Then share it with Tiago: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, and agree on a BVB release for SNT to pin.
+1. **Finish Phase 5a** in the SNT fork: hidden and "only selected" paths. Then share it with Tiago: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, and agree on a BVB release for SNT to pin.
 2. **Picking** (Phase 4): click ray, ray to volume (maximum intensity and volumetric), ray to skeleton.
 3. **Interactive tracing in the BVB viewer** (Phase 5b), using picking and the transient skeleton.
 4. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene, measured through SNT's viewer now that Phase 5a works. Make end caps cheaper if spheres dominate.
