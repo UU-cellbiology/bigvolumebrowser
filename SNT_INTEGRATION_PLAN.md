@@ -54,7 +54,7 @@ Legend: ✅ done · 🟡 partly done · ⬜ not started
 - **Soma** is a single-node branch tagged as soma, drawn as a sphere with the node radius.
 - **Threads:** SNT calls from background workers, so the API must say which calls are thread-safe.
 - **Undo** stays in SNT.
-- **Time-lapse:** one skeleton per timepoint.
+- **Time-lapse:** one skeleton per timepoint. As built in Phase 5a: one skeleton per tree and frame when SNT shows only the active C/T position, otherwise each tree at all timepoints (as SNT's BVV viewer does).
 - **Releases:** SNT pins a released BVB version as an optional runtime dependency.
 - **Order** (18 Dec 2026, BVB side, to tell Tiago): first a BVB viewer in SNT that shows SNT's image and paths and follows SNT's changes (Phase 5a), then picking (Phase 4), then interactive tracing in that viewer (Phase 5b). The phase numbers are kept from the draft; the sections below are in the new order.
 - **Restart while tracing** (18 Dec 2026, BVB side): transient skeletons do not survive a BVB restart. Restarts come from the BVV properties panel and are blocked while tracing instead (`BVBHost.getRestartBlockReason()`).
@@ -91,6 +91,23 @@ RandomAccessibleInterval<T> px = bvb.getSourceRAI(img.getB().get(0), t, level); 
   - The GPU upload runs on the render thread.
 - `radius` and `argb` can be `null`. `argb` can hold one value per branch or one per node. Radii of 0 or less get an automatic default radius.
 - The handle is a `MeshShape`, so mesh settings apply to it: colour, surface render mode, wire, timepoint and transform.
+
+## SNT-side API (`sc.fiji.snt.viewer.Bvb`, in the SNT fork)
+
+```java
+Bvb v = new Bvb(snt);              // tethered; new Bvb() for scripts without SNT
+v.show();                          // starts BVB with SNT's "SNT" card (Sync with SNT)
+v.showSNTImage();                  // ImagePlus (addImagePlus), or in stream mode SNT's viewer sources (shared)
+v.showImage(pathOrUri);            // any location through bvb.openData
+v.sync();                          // paths and bookmarks; syncPathManagerList(), syncBookmarks() separately
+v.requestSync();                   // coalesced background sync, called by SNT on every viewer update
+v.addTree(tree); v.removeTree(tree);                       // trees not in the Path Manager
+v.setAnnotations(name, points, radius, color);              // named spot layers; also per-point radii, colours, frames
+v.removeAnnotations(name); v.getAnnotations(); v.getSkeletons(); v.getImageSources();
+Bvb.toSkeletonData(paths);         // Path list -> SkeletonData (ids, joins, radii, SWC type, SNT colours)
+```
+
+SNT changes outside `Bvb`: the 3D tab row and `bvbSNT` field (`SNTUI`), the sync calls in `updateTracingViewers` / `updateNonTracingViewers` (`SNT`), `BookmarkManager.Marker`, `getMarkers()` and change listeners, the BVB logo (`gui/bvb-logo.svg`) and the optional dependency (`pom.xml`).
 
 ---
 
@@ -188,7 +205,7 @@ BVB opens and displays the image; SNT reads the same pixels for tracing.
 | Open a path or URI without dialogs | ✅ | `bvb.openData(location)` (`DataOpener`) returns the SpimData and the BVV sources (one per channel). BDV XML (or the `.h5` next to it), OME-Zarr (local folder, `file:`, http(s), s3), N5, anything else through Bio-Formats. OME-Zarr goes through the OME-Zarr plugin (zarr-java) when it is installed and the BVB setting does not ask for N5Reader, otherwise through the N5 libraries. An N5/Zarr container with several images gives an error listing their paths; add one to the location (`brain.n5/setup0`). Reads metadata on the calling thread (call it from a background thread), adds the sources on the Swing thread and waits. |
 | Pixel accessor | ✅ | `getSourceRAI(src, t, level)` (non-volatile: reading waits for the data), `getSourceTransform(src, t, level)` (voxel to world, includes calibration and BVB's Transform card), `getVoxelSize`, `getNumLevels`, `getSpimSource`. Example: `Example009OpenData` copies a 65³ region around a world point (BDV example: 200 ms). |
 | One cache | ✅ (chunked formats) | For OME-Zarr, N5 and BDV HDF5 the accessor reads through the same memory cache the viewer streams from (second read of a 128×128×64 region: 168 → 43 ms). Images that are not chunked (TIF through Bio-Formats, or sources SNT passes in that are not cell images) get a second cache of their own in BVB. |
-| SNT passing a `SpimData` or sources | ✅ (existing) | `addSpimData`, `addSourcesList`. Same cache only if they are cell images of a type BVV shows. |
+| SNT passing a `SpimData` or sources | ✅ (existing) | `addSpimData`, `addSourcesList`. Same cache only if they are cell images of a type BVV shows. Used by Phase 5a: SNT's own image goes through `addImagePlus`, stream-mode sources through `addSourcesList` (shared, so one cache). |
 | Tests | ✅ | `DataOpenerTest` writes small OME-Zarr and N5 files and checks the image is found, pixels and transforms (all levels exist, coarser levels have bigger voxels), the several-images error and bad locations. Checked in the app: OME-Zarr (zarr-java), N5, TIF, `file:` URI and the BDV example all open and give the right pixels and world coordinates. Remote (http/s3) data not tested. |
 | Phase 0 comparison (same OME-Zarr in SNT's and BVB's stacks) | ⬜ | Needs SNT |
 
@@ -224,9 +241,9 @@ Notes from testing:
 | Stream mode | ✅ (SNT `a3ae3782`) | `showSNTImage()` → `showStreamedData()`: the sources of SNT's stream viewer (BVV or BDV, `getActiveBigViewer()`) are added to BVB with `addSourcesList` (one call per pixel type), with their colours and display ranges. The `Source` objects are shared: same transforms (paths line up as in SNT's viewer), all resolution levels, and N5/Zarr cell caches reused, so nothing is loaded twice. Timepoints are linked both ways with that viewer (its `ViewerState` listener ↔ `BVBHost.timePointChanged`); SNT's frame follows the viewer as usual. Paths are split per frame when the viewer has several timepoints. No SNT change outside `Bvb` (same package as the viewer). Tested 22 Dec 2026: a 3-frame OME-Zarr made from `OP_1`, opened with SNT's big data loader (BVV, tracing on): one source with 4 levels and 3 timepoints in BVB, arbor on the neuron; SNT viewer t 2 → BVB t 2 (SNT frame 3), BVB t 1 → SNT viewer t 1 (SNT frame 2). Not tested: BDV as the stream viewer, several channels, remote data. |
 | Path Manager display options | ✅ (SNT `eb35b120`) | As in SNT's BVV viewer: a tree isolated in the Path Manager ("Hide others") hides the other trees; "Only active C/T position" shows paths and bookmarks only at their own frame (otherwise at all timepoints). Also "Only selected paths", which BVV ignores (SNT's canvas and legacy 3D viewer respect it). Selection and option changes reach SNT's viewers only through `updateTracingViewers`, so real Path Manager selections did not recolour BVB until now: BVB now syncs from there too, through `Bvb.requestSync()`, one sync for a burst of requests. Tested 22 Dec 2026 with a 3-frame image: selecting 5 paths recolours without a rebuild, only selected shows 5 of 49 branches, isolating another tree hides the arbor, the C/T option moves the arbor and a bookmark between per-frame and all timepoints. |
 
-**Done when:** SNT opens an image and its traces in BVB, and adding, deleting, editing and recolouring paths in SNT, and changing the timepoint, show up in BVB.
+**Done when:** SNT opens an image and its traces in BVB, and adding, deleting, editing and recolouring paths in SNT, and changing the timepoint, show up in BVB. **Done** (22 Dec 2026), for images and stream mode, tested with `OP_1` (single frame, 3 frames, and a 3-frame OME-Zarr). Not tested: BDV as the stream viewer, several channels, remote data, large reconstructions.
 
-**Who writes it:** the SNT code (`Bvb` viewer, `Tree`/`Path` → `SkeletonData`) lives in SNT, which is GPL; Tiago, or a local SNT branch agreed with him. BVB's side only needs fixes and small API additions found while wiring it up.
+**Who writes it:** the SNT code (`Bvb` viewer, `Tree`/`Path` → `SkeletonData`) lives in SNT, which is GPL. Written in Eugene's SNT fork (`BVBintegration`, not pushed) for Tiago to review or take over. BVB's side needed only bvv-playground 0.6.6 (FlatLaf 3.8 slider).
 
 ## Phase 4: picking (after Phase 5a)
 
@@ -265,7 +282,7 @@ Notes from testing:
 
 ## Suggested next steps
 
-Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor).
+Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor). In the SNT fork: Phase 5a (the `Bvb` viewer: SNT's image or streamed data, paths, bookmarks and script annotations, timepoints linked both ways, SNT's display options, the 3D tab row).
 
 1. **Share Phase 5a with Tiago** (all its items are done in the SNT fork): push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, and agree on a BVB release for SNT to pin.
 2. **Picking** (Phase 4): click ray, ray to volume (maximum intensity and volumetric), ray to skeleton.
@@ -278,13 +295,16 @@ Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, th
 ## Open points to raise with Tiago
 
 - SNT writes branch points as `startx/starty/startz`, but its reader (and DTD) expect `startsx/startsy/startsz`, so SNT falls back to `startsindex` on load. BVB reads both.
-- Is a whole-skeleton replace on every sync fast enough for SNT, or do we need per-branch edits soon?
-- Data loading (Phase 3b): does SNT open images through `bvb.openData` in the BVB viewer, or keep its own `BigDataUtils` and pass sources in? And should SNT block BVB's Transform card while tracing (a moved volume does not move its skeletons)?
-- Should SNT add each tree as its own data-panel entry, or many trees as one group (`addSkeletons(list, groupName)`)? File import now offers both (one object, or one per tree), and `SkeletonData.splitTrees()` is public if SNT wants to split.
+- Is a whole-skeleton replace on every sync fast enough for SNT, or do we need per-branch edits soon? Phase 5a was only tried with 49 paths; colour-only changes (selection) already skip the rebuild.
+- Data loading: as built in Phase 5a, SNT keeps its own loading (`BigDataUtils`) and passes its image or sources to BVB; `bvb.openData` is only used by `Bvb.showImage(path)`. Does that suit Tiago? And should SNT block BVB's Transform card while tracing (a moved volume does not move its skeletons)?
+- Should SNT add each tree as its own data-panel entry, or many trees as one group (`addSkeletons(list, groupName)`)? Phase 5a adds one entry per tree (and per frame with "Only active C/T position"). File import offers both, and `SkeletonData.splitTrees()` is public.
 - Do SNT paths with radius 0 need a fixed default radius (world units) rather than the automatic one?
 - The ownership split in "BVB → SNT: events and who owns what": SNT owns data and per-path colours, BVB owns the display style. Does SNT want to mirror or save the display style (then it needs the generic "setting changed" event)?
 - New order: an updatable BVB viewer in SNT first (Phase 5a), then picking and interactive tracing. The SNT side is started in Eugene's fork (`ekatrukha/SNT`, branch `BVBintegration`): does Tiago want it as a PR, or take it over?
 - SNT pins FlatLaf 3.8 while pom-scijava has 3.5.1; libraries built against 3.5 can break inside SNT (bvv-playground's slider did). Worth knowing when SNT bumps FlatLaf again.
 - Eclipse fix (`32a40b4a`): two lines in `SNTUI` and `Bvv` that ECJ rejects; a small PR on its own.
 - Which BVB version should SNT pin, and when: SNT needs a BVB release with the hosted API before it can merge the viewer.
-- Which look should SNT's viewer start with: tubes, or lines (lighter for large reconstructions), and node spheres on or off?
+- Which look should SNT's viewer start with: tubes, or lines (lighter for large reconstructions), and node spheres on or off? Phase 5a uses BVB's defaults: tubes, no node spheres.
+- SNT API changes in the fork, to approve: `BookmarkManager.Marker`, `getMarkers()` and `add/removeChangeListener` (its `Bookmark` class is package-private); BVB synced from `updateTracingViewers` as well as `updateNonTracingViewers` (selections and display options only come through the first).
+- "Only selected paths": BVB respects it, like SNT's canvas and the legacy 3D viewer, but SNT's BVV viewer does not. Intended?
+- Default bookmark sphere radius in BVB is five times the smallest voxel size (bookmarks without a size). Should it follow SNT's marker size setting instead?
