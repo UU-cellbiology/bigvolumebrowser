@@ -119,6 +119,7 @@ SNT changes outside `Bvb`: the 3D tab row and `bvbSNT` field (`SNTUI`), the sync
 | Versions (pom-scijava 45.x; SNT's new viewer uses `bvvpg`) | ✅ | No change needed |
 | Test datasets (small tree with radii, long-range axon, ~100 trees, time-lapse) | 🟡 | Used so far: synthetic neurons (`Example005Skeleton`, a 291k-node SWC), `OP.swc` and `OP_1.traces` (49 paths), a BigTrace export pair (`gaps_example001`, ROIs and interpolated), a BigTrace time-lapse (`time_tracefile`). Still missing: a long-range axon and a ~100-tree scene. |
 | Phase 0 OME-Zarr comparison (SNT stack vs BVB stack) | ⬜ | Feeds into Phase 3b; needs SNT |
+| MouseLight reconstructions test | ⬜ | The missing long-range axon and ~100-tree scene, from Janelia's MouseLight Neuron Browser: whole-brain axons with thousands of nodes each, in Allen CCF µm. Load them two ways: SWC files with BVB's own import (standalone), and through SNT (`io.MouseLightLoader` → `Tree`s → `Bvb`, so the sync path is measured too). Measure: 1, 10, 100 (and, if it holds, ~1,000) neurons; tubes vs lines, node spheres on and off; frame rate while rotating; mesh build and GPU upload time; time of a full sync, of a colour-only sync (selection) and of a one-path edit in a large tree (the whole-skeleton rebuild); memory. Answers the open points on per-branch edits and on the default look (tubes or lines), and whether end caps need to be cheaper. Images are not part of this test: the whole-brain MouseLight imagery is a TIFF octree of tens of TB that BVB cannot read; a later option is one region converted to OME-Zarr, or a Zarr/N5 version if Janelia publishes one (to check). |
 
 ## Phase 1: skeleton data model and import (standalone BVB)
 
@@ -287,7 +288,7 @@ Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, th
 1. **Share Phase 5a with Tiago** (all its items are done in the SNT fork): push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, and agree on a BVB release for SNT to pin.
 2. **Picking** (Phase 4): click ray, ray to volume (maximum intensity and volumetric), ray to skeleton.
 3. **Interactive tracing in the BVB viewer** (Phase 5b), using picking and the transient skeleton.
-4. **Real test datasets** (Phase 0): a long-range axon and a ~100-tree scene, measured through SNT's viewer now that Phase 5a works. Make end caps cheaper if spheres dominate.
+4. **MouseLight reconstructions test** (Phase 0): the long-range axon and ~100-tree scene, as MouseLight neurons, standalone and through SNT's viewer (see the Phase 0 row for what to measure). Worth doing before or alongside picking, while changes to the skeleton pipeline are still cheap. Make end caps cheaper if spheres dominate.
 5. **Rest of Phase 3** when sync speed asks for it: per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`.
 
 **Later, optional:** colour by type or value (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes. Decided 18 Dec 2026 to leave it for much later; SNT can already colour paths itself and send ARGB. "Shape removed by the user" event: waits until BVB lets the user remove shapes.
