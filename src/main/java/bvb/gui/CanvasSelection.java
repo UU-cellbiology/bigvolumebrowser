@@ -146,8 +146,25 @@ public class CanvasSelection
 	 * If withViewerTransform is true, applies ViewerTransform **/
 	public static Line3D findClickRay(final BigVolumeBrowser bvb, boolean withViewerTransform)
 	{
-		java.awt.Point point_mouse  = bvb.bvvViewer.getMousePosition();
-
+		return findClickRay(bvb, bvb.bvvViewer.getDisplay().getComponent().getMousePosition(), withViewerTransform);
+	}
+	
+	/** returns a line through the frustum at a point of the viewer canvas (pixels, as in a mouse event on {@code bvvViewer.getDisplay().getComponent()}),
+	 * in the world system of coordinates; if withViewerTransform is true, in the viewer (camera) system instead. 
+	 * Null if point_mouse is null. **/
+	public static Line3D findClickRay(final BigVolumeBrowser bvb, final java.awt.Point point_mouse, boolean withViewerTransform)
+	{
+		final double [][] ends = findClickRayEnds(bvb, point_mouse, withViewerTransform);
+		if(ends == null)
+			return null;
+		return new Line3D(new RealPoint(ends[0]), new RealPoint(ends[1]));
+	}
+	
+	/** the two ends of the click ray at a point of the viewer canvas (pixels, as in a mouse event on it):
+	 * [0] on the near clipping plane, [1] on the far one, in the world system of coordinates;
+	 * if withViewerTransform is true, in the viewer (camera) system instead. Null if point_mouse is null. **/
+	public static double[][] findClickRayEnds(final BigVolumeBrowser bvb, final java.awt.Point point_mouse, boolean withViewerTransform)
+	{
 		if(point_mouse == null)
 		{
 			return null;
@@ -155,31 +172,27 @@ public class CanvasSelection
 		//get perspective matrix:
 		final AffineTransform3D viewTransform = new AffineTransform3D();
 		bvb.bvvViewer.state().getViewerTransform(viewTransform);
-		int sW = bvb.bvvViewer.getWidth();
-		int sH = bvb.bvvViewer.getHeight();
+		// the canvas, not the whole viewer panel (which also holds the time slider)
+		final int sW = bvb.bvvViewer.getDisplay().getComponent().getWidth();
+		final int sH = bvb.bvvViewer.getDisplay().getComponent().getHeight();
 		Matrix4f matPerspWorld = new Matrix4f();
 		MatrixMath.screenPerspective(bvb.bvvViewer.getProjectionType(), BVVSettings.dCam, BVVSettings.dClipNear, BVVSettings.dClipFar, sW, sH, 0, matPerspWorld ).mul( MatrixMath.affine( viewTransform, new Matrix4f() ) );
 		
-
 		Vector3f temp = new Vector3f(); 
 		
-		//Main click Line 
-		RealPoint [] mainLinePoints = new RealPoint[2];
+		final double [][] ends = new double[2][3];
 		for (int z =0 ; z<2; z++)
 		{
-			//take coordinates in original data volume space
-			matPerspWorld.unproject(point_mouse.x,sH-(float)point_mouse.y,z, //z=1 ->far from camera z=0 -> close to camera
-					new int[] { 0, 0, sW, sH },temp);
-
-			mainLinePoints[z] = new RealPoint(temp.x,temp.y,temp.z);			
-		}
-		if(withViewerTransform)
-		{							
-			for(int i=0; i<2; i++)
+			//z=1 ->far from camera z=0 -> close to camera
+			matPerspWorld.unproject(point_mouse.x,sH-(float)point_mouse.y,z, new int[] { 0, 0, sW, sH },temp);
+			ends[z][0] = temp.x;
+			ends[z][1] = temp.y;
+			ends[z][2] = temp.z;
+			if(withViewerTransform)
 			{
-				viewTransform.apply( mainLinePoints[i], mainLinePoints[i] );				
+				viewTransform.apply( ends[z], ends[z] );
 			}
 		}
-		return new Line3D(mainLinePoints[0],mainLinePoints[1]);
+		return ends;
 	}
 }

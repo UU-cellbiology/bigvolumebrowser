@@ -104,6 +104,18 @@ public class BVBSettings
 	
 	public static boolean bSortSpotsAlphaMode = Prefs.get( "BVB.bSortSpotsAlphaMode", false );
 	
+	/** Click in 3D: half size of the click area, screen pixels **/
+	public static int nClickHalfArea = (int)Prefs.get( "BVB.nClickHalfArea", 5 );
+	
+	/** Click in 3D: radius of the snap to the brightest voxel, voxels (0 = off) **/
+	public static int nClickSnapRadius = (int)Prefs.get( "BVB.nClickSnapRadius", 3 );
+	
+	/** Click in 3D: land on the selected volume only (if one is selected and visible) **/
+	public static boolean bClickSelectedOnly = Prefs.get( "BVB.bClickSelectedOnly", false );
+	
+	/** Click in 3D: search a coarser resolution level first (big data) **/
+	public static boolean bClickFast = Prefs.get( "BVB.bClickFast", false );
+	
 	public static String sIconPath = "/bvb/icons/";
 	
 	public static String sShaderPath = "/bvb/scene/";

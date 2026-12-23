@@ -32,6 +32,7 @@ import java.awt.Dimension;
 import java.awt.Insets;
 
 import bvb.animation.AnimationPanel;
+import bvb.gui.ClickIn3DPanel;
 import bvb.gui.SelectedObjects;
 import bvb.gui.SourcesRenderPanel;
 import bvb.gui.ViewPanel;
@@ -69,11 +70,14 @@ public class BVBCards
 	
 	public TransformPanel transformPanel;
 	
+	final public ClickIn3DPanel clickIn3DPanel;
+	
 	/** card names, for {@link BigVolumeBrowser#removeCard(String)} and {@link BigVolumeBrowser#setCardExpanded(String, boolean)} **/
 	public static final String CARD_SHAPES = "Shapes", CARD_ALL_OBJECTS = "All objects", 
 			CARD_SOURCES_RENDER = "Sources render", CARD_SHAPES_RENDER = "Shapes render", 
 			CARD_VIEW = "View", CARD_CLIPPING = "Clipping", CARD_TRANSFORM = "Transform", 
 			CARD_ANIMATION = "Animation", CARD_ADD_VOLUMES = "Add volumes", CARD_ADD_SHAPES = "Add shapes",
+			CARD_CLICK_IN_3D = "Click in 3D",
 			CARD_SOURCES = BVVPGDefaultCards.DEFAULT_SOURCES_CARD;
 	
 	public BVBCards(final BigVolumeBrowser bvb_) 
@@ -101,6 +105,8 @@ public class BVBCards
 	    transformPanel = new TransformPanel(bvb);
 	    
 	    animationPanel =  new AnimationPanel(bvb);
+	    
+	    clickIn3DPanel = new ClickIn3DPanel(bvb);
 	}
 	
 	public void setupListeners()
@@ -131,6 +137,7 @@ public class BVBCards
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_VIEW, viewPanel, false, zeroInsets );
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_CLIPPING, clipPanel, false, zeroInsets );
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_TRANSFORM, transformPanel, false, zeroInsets );	
+	    bvb.bvvFrame.getCardPanel().addCard(CARD_CLICK_IN_3D, clickIn3DPanel, false, zeroInsets );
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_ANIMATION, animationPanel, false, zeroInsets );
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_ADD_VOLUMES, panelAddSources, true, zeroInsets );		   
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_ADD_SHAPES, panelAddShapes, true, zeroInsets );		   		    

@@ -89,6 +89,8 @@ import bvvpg.vistools.Bvv;
 import bvvpg.vistools.BvvFunctions;
 import bvvpg.vistools.BvvHandleFrame;
 import bvvpg.vistools.BvvStackSource;
+import bvb.picking.VolumePick;
+import bvb.picking.VolumePicker;
 import bvb.gui.CenterZoomBVV;
 import bvb.gui.ColorTextOverlayAnimator;
 import bvb.gui.ColorTextOverlayAnimator.TextPosition;
@@ -168,6 +170,12 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	
 	/** maps input data to bvv sources **/
 	private final ConcurrentHashMap < AbstractSpimData<?>, List<BvvStackSource<?> >> spimDataToBVVSourceList;
+	
+	private final VolumePicker volumePicker = new VolumePicker()
+			.setHalfWindow( BVBSettings.nClickHalfArea )
+			.setRefineRadius( BVBSettings.nClickSnapRadius )
+			.setSelectedOnly( BVBSettings.bClickSelectedOnly )
+			.setLevel( BVBSettings.bClickFast ? VolumePicker.LEVEL_FAST : 0 );
 
 	/** info about input data (icon, description) **/
 	private final ConcurrentHashMap < AbstractSpimData<?>, BVBSpimDataInfo> spimDataToInfo;
@@ -708,6 +716,34 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	public Source< ? > getSpimSource(final BvvStackSource< ? > bvvSource)
 	{
 		return bvvSource.getSources().get( 0 ).getSpimSource();
+	}
+	
+	/** all volume sources in BVB (one per channel of each data entry), in no particular order **/
+	public List< BvvStackSource< ? > > getAllSources()
+	{
+		final List< BvvStackSource< ? > > all = new ArrayList<>();
+		for(final List< BvvStackSource< ? > > list : spimDataToBVVSourceList.values())
+			all.addAll( list );
+		return all;
+	}
+	
+	/** settings of {@link #pickVolume} (click area, snap radius, selected volumes only, resolution level); the "Click in 3D" card sets them **/
+	public VolumePicker getVolumePicker()
+	{
+		return volumePicker;
+	}
+	
+	/**
+	 * The point a click at a canvas position lands on in a volume, as it is rendered (maximum intensity, volumetric 
+	 * or surface, with its alpha range and clipping), at the current timepoint. See {@link VolumePicker}.
+	 * Reads pixels and waits for them: call it from a background thread.
+	 * @param canvasPoint position in the viewer canvas, pixels (as in a mouse event on {@code bvvViewer.getDisplay().getComponent()})
+	 * @param bvvSource the volume to pick in, or null for the visible volume hit closest to the viewer
+	 * @return null if the click misses
+	 */
+	public VolumePick pickVolume(final java.awt.Point canvasPoint, final BvvStackSource< ? > bvvSource)
+	{
+		return bvvSource == null ? volumePicker.pick( this, canvasPoint ) : volumePicker.pick( this, canvasPoint, bvvSource );
 	}
 	
 	/** number of resolution levels of a source (level 0 is full resolution) **/
