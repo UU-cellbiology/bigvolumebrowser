@@ -46,6 +46,7 @@ import net.imglib2.RealPoint;
 import net.imglib2.realtransform.AffineTransform3D;
 
 import bvb.core.BigVolumeBrowser;
+import bvb.picking.SkeletonPick;
 import bvb.picking.VolumePick;
 import bvb.scene.VisSpots;
 import bvb.shapes.BasicShape;
@@ -57,6 +58,7 @@ import bvvpg.vistools.BvvStackSource;
  * Picking a volume: press P with the mouse over the viewer to put a yellow spot where the click lands
  * (in the visible volume closest to the viewer, as it is rendered: maximum intensity, volumetric or surface,
  * respecting clipping). Change the render type and clipping in the BVB cards and try again.
+ * Picking a skeleton: add one (Add shapes card, or an SWC), press K over it: the branch hit turns red.
  * <p>
  * With {@code -Dauto=true} it also picks at the canvas centre in each render type and clip mode and prints the results.
  */
@@ -76,6 +78,14 @@ public class Example010Picking
 			// picking reads pixels: not on the Swing thread
 			new Thread( () -> mark( bvb, bvb.pickVolume( p, null ), Color.YELLOW ) ).start();
 		}, "pick volume", "P" );
+		actions.runnableAction( () -> 
+		{
+			final SkeletonPick p = bvb.pickSkeleton( bvb.bvvViewer.getDisplay().getComponent().getMousePosition() );
+			System.out.println( "Skeleton pick: " + p );
+			// the branch hit turns red
+			if(p != null)
+				bvb.recolorSkeleton( p.shape, Collections.singletonMap( p.branchId, new int[] { 0xFFFF0000 } ) );
+		}, "pick skeleton", "K" );
 		actions.install( bvb.getKeybindings(), "picking example" );
 		
 		new Thread( () ->

@@ -137,7 +137,7 @@ public class BVBCards
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_VIEW, viewPanel, false, zeroInsets );
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_CLIPPING, clipPanel, false, zeroInsets );
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_TRANSFORM, transformPanel, false, zeroInsets );	
-	    bvb.bvvFrame.getCardPanel().addCard(CARD_CLICK_IN_3D, clickIn3DPanel, false, zeroInsets );
+	    // "Click in 3D" is hidden for now: hosts show it with BigVolumeBrowser.showClickIn3DCard()
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_ANIMATION, animationPanel, false, zeroInsets );
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_ADD_VOLUMES, panelAddSources, true, zeroInsets );		   
 	    bvb.bvvFrame.getCardPanel().addCard(CARD_ADD_SHAPES, panelAddShapes, true, zeroInsets );		   		    

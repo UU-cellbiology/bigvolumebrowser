@@ -535,7 +535,14 @@ final class SkeletonMeshBuilder
 		return new Run(br.getId(), p, r, src, n);
 	}
 	
-	private static double nodeRadius(final Branch br, final int i, final Params params, final double defaultR)
+	/** the radius used where nodes have none: the shape's default, or an automatic one **/
+	static double defaultRadius(final SkeletonData data, final Params params)
+	{
+		return Double.isNaN( params.defaultRadius ) || params.defaultRadius <= 0 
+				? autoRadius( data, params.bUseRadii ) : params.defaultRadius;
+	}
+	
+	static double nodeRadius(final Branch br, final int i, final Params params, final double defaultR)
 	{
 		final double ri = br.radius( i );
 		if(params.bUseRadii && ri > 0 && Double.isFinite( ri ))

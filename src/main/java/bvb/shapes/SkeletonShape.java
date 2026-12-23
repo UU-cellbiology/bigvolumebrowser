@@ -544,6 +544,26 @@ public class SkeletonShape extends MeshShape
 		nodesRender.releaseGPU( gl );
 	}
 	
+	/** node radius as drawn, in the skeleton's own coordinates (before its transform) **/
+	public interface DrawnRadii
+	{
+		double radius(SkeletonData.Branch branch, int node);
+	}
+	
+	/** the radii as the tubes are drawn now (radius scale, default and automatic radius), for picking **/
+	public DrawnRadii getDrawnRadii()
+	{
+		final Params p;
+		final SkeletonData d;
+		synchronized(params)
+		{
+			p = params.copy();
+			d = data;
+		}
+		final double defaultR = SkeletonMeshBuilder.defaultRadius( d, p );
+		return (br, node) -> SkeletonMeshBuilder.nodeRadius( br, node, p, defaultR );
+	}
+
 	@Override
 	public String toString()
 	{

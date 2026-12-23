@@ -89,6 +89,8 @@ import bvvpg.vistools.Bvv;
 import bvvpg.vistools.BvvFunctions;
 import bvvpg.vistools.BvvHandleFrame;
 import bvvpg.vistools.BvvStackSource;
+import bvb.picking.SkeletonPick;
+import bvb.picking.SkeletonPicker;
 import bvb.picking.VolumePick;
 import bvb.picking.VolumePicker;
 import bvb.gui.CenterZoomBVV;
@@ -170,6 +172,8 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	
 	/** maps input data to bvv sources **/
 	private final ConcurrentHashMap < AbstractSpimData<?>, List<BvvStackSource<?> >> spimDataToBVVSourceList;
+	
+	private final SkeletonPicker skeletonPicker = new SkeletonPicker();
 	
 	private final VolumePicker volumePicker = new VolumePicker()
 			.setHalfWindow( BVBSettings.nClickHalfArea )
@@ -746,7 +750,24 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		return bvvSource == null ? volumePicker.pick( this, canvasPoint ) : volumePicker.pick( this, canvasPoint, bvvSource );
 	}
 	
-	/** number of resolution levels of a source (level 0 is full resolution) **/
+	/** settings of {@link #pickSkeleton} (click tolerance) **/
+	public SkeletonPicker getSkeletonPicker()
+	{
+		return skeletonPicker;
+	}
+	
+	/**
+	 * The skeleton branch and node a click at a canvas position lands on, as the skeletons are drawn now 
+	 * (tubes or lines, node spheres, clipping, timepoint). See {@link SkeletonPicker}. Any thread.
+	 * @param canvasPoint position in the viewer canvas, pixels (as in a mouse event on {@code bvvViewer.getDisplay().getComponent()})
+	 * @return null if no skeleton is hit
+	 */
+	public SkeletonPick pickSkeleton(final java.awt.Point canvasPoint)
+	{
+		return skeletonPicker.pick( this, canvasPoint );
+	}
+	
+		/** number of resolution levels of a source (level 0 is full resolution) **/
 	public int getNumLevels(final BvvStackSource< ? > bvvSource)
 	{
 		return getSpimSource( bvvSource ).getNumMipmapLevels();
@@ -1364,6 +1385,13 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	public void addCard(final String name, final JComponent panel, final boolean bExpanded)
 	{
 		bvvFrame.getCardPanel().addCard( name, panel, bExpanded, new Insets( 0, 0, 0, 0 ) );
+	}
+	
+	/** shows the "Click in 3D" card (settings of {@link #pickVolume}), hidden by default; on the Swing thread **/
+	public void showClickIn3DCard(final boolean bExpanded)
+	{
+		removeCard( BVBCards.CARD_CLICK_IN_3D );
+		addCard( BVBCards.CARD_CLICK_IN_3D, bvbCards.clickIn3DPanel, bExpanded );
 	}
 	
 	/** removes a card from the side panel, names of BVB's own cards are in {@link BVBCards} **/
