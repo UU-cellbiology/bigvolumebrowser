@@ -319,7 +319,7 @@ final class SkeletonMeshBuilder
 				xyz[k * 3 + 1] = (float) br.y( i );
 				xyz[k * 3 + 2] = (float) br.z( i );
 				diam[k] = (float) ( 2.0 * nodeRadius( br, i, params, defaultR ) * params.nodeScale );
-				if(bRGBA)
+				if(rgba != null)
 				{
 					final int argb = br.argb( i, params.defaultARGB );
 					rgba[k * 4] = ( ( argb >> 16 ) & 0xFF ) / 255f;
@@ -477,7 +477,7 @@ final class SkeletonMeshBuilder
 	{
 		final int nNodes = br.size();
 		boolean bPrepend = false;
-		double [] parentPos = null;
+		final double [] parentPos = new double [3];
 		
 		//connect to the parent node, if it is not the same point already
 		if(br.getParentId() != SkeletonData.NO_PARENT)
@@ -486,7 +486,9 @@ final class SkeletonMeshBuilder
 			if(parent != null && br.getParentNode() >= 0 && br.getParentNode() < parent.size())
 			{
 				final int pn = br.getParentNode();
-				parentPos = new double[] {parent.x( pn ), parent.y( pn ), parent.z( pn )};
+				parentPos[0] = parent.x( pn );
+				parentPos[1] = parent.y( pn );
+				parentPos[2] = parent.z( pn );
 				final double dx = parentPos[0] - br.x( 0 );
 				final double dy = parentPos[1] - br.y( 0 );
 				final double dz = parentPos[2] - br.z( 0 );

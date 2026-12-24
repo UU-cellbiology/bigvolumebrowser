@@ -63,16 +63,15 @@ import net.imglib2.type.numeric.integer.UnsignedShortType;
 import net.imglib2.util.ValuePair;
 import ome.zarr.imglib2.util.ZarrUtils;
 
-
 import bvb.core.BVBSettings;
 import bvb.core.BVVSettings;
 import bvb.core.BigVolumeBrowser;
-import bvb.gui.ColorTextOverlayAnimator;
 import bvb.gui.ColorTextOverlayAnimator.TextPosition;
 import bvb.io.N5OpenDialog;
 import bvb.io.OmeZarrBVB;
 import bvb.io.OmeZarrSelectionDialog;
 import bvb.scijava.OpenInBVBCommand;
+
 import ij.IJ;
 import ij.ImagePlus;
 import ij.Prefs;

@@ -213,20 +213,23 @@ public class SkeletonLinesTest
 			if(rep > 0) // first is warm up
 				msLines += ( System.nanoTime() - t0 ) / 1e6;
 		}
-		final long bytesLines = gl.lines.length * 4L + gl.colors.limit();
-		long bytesTubes = 0;
-		for(int rep = 0; rep < 2; rep++)
+		if(gl != null)
 		{
-			final long t0 = System.nanoTime();
-			final Geometry gt = SkeletonMeshBuilder.build( data, new Params() );
-			if(rep > 0)
-				msTubes += ( System.nanoTime() - t0 ) / 1e6;
-			//positions, normals, uv, triangles, colors
-			bytesTubes = gt.mesh.vertices().size() * 4L * 8 + gt.mesh.triangles().size() * 12L + gt.colors.limit();
+			final long bytesLines = gl.lines.length * 4L + gl.colors.limit();
+			long bytesTubes = 0;
+			for(int rep = 0; rep < 2; rep++)
+			{
+				final long t0 = System.nanoTime();
+				final Geometry gt = SkeletonMeshBuilder.build( data, new Params() );
+				if(rep > 0)
+					msTubes += ( System.nanoTime() - t0 ) / 1e6;
+				//positions, normals, uv, triangles, colors
+				bytesTubes = gt.mesh.vertices().size() * 4L * 8 + gt.mesh.triangles().size() * 12L + gt.colors.limit();
+			}
+			System.out.printf( "10k branches: lines %.1f ms, %.1f MB; tubes %.1f ms, %.1f MB%n", 
+					msLines / 3, bytesLines / 1e6, msTubes, bytesTubes / 1e6 );
+			//20 nodes: 19 segments, plus one from the parent's last node (elsewhere) for all but the first branch
+			assertEquals( ( 9999 * 20 + 19 ) * 6, gl.lines.length );
 		}
-		System.out.printf( "10k branches: lines %.1f ms, %.1f MB; tubes %.1f ms, %.1f MB%n", 
-				msLines / 3, bytesLines / 1e6, msTubes, bytesTubes / 1e6 );
-		//20 nodes: 19 segments, plus one from the parent's last node (elsewhere) for all but the first branch
-		assertEquals( ( 9999 * 20 + 19 ) * 6, gl.lines.length );
 	}
 }

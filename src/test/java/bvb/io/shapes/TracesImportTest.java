@@ -137,7 +137,7 @@ public class TracesImportTest
 	}
 	
 	@Test
-	public void testNoExternalEntities() throws IOException
+	public void testNoExternalEntities()
 	{
 		//an external entity must not be fetched or expanded
 		final String xml = "<?xml version=\"1.0\"?>\n<!DOCTYPE tracings [ <!ENTITY ext SYSTEM \"file:///etc/hostname\"> ]>\n"

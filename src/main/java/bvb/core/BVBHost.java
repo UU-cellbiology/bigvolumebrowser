@@ -50,15 +50,18 @@ public interface BVBHost extends BigVolumeBrowser.Listener
 	 * ({@link BigVolumeBrowser#getTriggerbindings()}).
 	 * Called on the Swing event thread when BVB starts (or when the host is added to a running BVB) 
 	 * and again after every restart, once BVB's own UI is in place.
+	 * @param bvb 
 	 */
 	default void install(final BigVolumeBrowser bvb) {}
 	
-	/** The current timepoint changed. Called on the thread that changed it (the Swing thread for the slider). **/
+	/** The current timepoint changed. Called on the thread that changed it (the Swing thread for the slider). 
+	 * @param timePoint **/
 	default void timePointChanged(final int timePoint) {}
 	
 	/** 
 	 * The view (viewer transform) changed. Called often (every frame while the user drags), 
 	 * on the thread that changed it; keep it short. The transform is a copy.
+	 * @param viewerTransform 
 	 */
 	default void viewChanged(final AffineTransform3D viewerTransform) {}
 	

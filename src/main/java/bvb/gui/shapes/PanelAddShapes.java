@@ -60,7 +60,6 @@ import net.imglib2.mesh.Mesh;
 
 import bvb.core.BVBSettings;
 import bvb.core.BigVolumeBrowser;
-import bvb.gui.ColorTextOverlayAnimator;
 import bvb.gui.ColorTextOverlayAnimator.TextPosition;
 import bvb.gui.GBCHelper;
 import bvb.gui.NumberField;

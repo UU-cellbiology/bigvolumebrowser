@@ -48,7 +48,7 @@ public class Example005Skeleton
 	/** far from the origin, to check that large world coordinates are fine **/
 	static final double OFFSET = 20000.0;
 	
-	public static void main( final String[] args ) throws InterruptedException
+	public static void main( final String[] args )
 	{
 		new ImageJ();
 		
