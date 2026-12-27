@@ -111,7 +111,7 @@ public class SkeletonPropertiesPanel extends JPanel
 		});
 		pNodeColors = cell( "  Node colors", cbNodeColors );
 		
-		nfRadiusScale = new NumberField( 4 );
+		nfRadiusScale = new NumberField( 3 );
 		nfRadiusScale.setToolTipText( "All radii are multiplied by this" );
 		nfRadiusScale.addListener( v -> 
 		{
@@ -140,7 +140,7 @@ public class SkeletonPropertiesPanel extends JPanel
 		nfTubeSides.addListener( v -> apply( sk -> sk.setTubeSides( (int) Math.round( v ) ) ) );
 		pTubeSides = cell( "Tube sides:", nfTubeSides );
 		pTubeSides.setToolTipText( "Flat faces around each tube (3 or more):");
-		nfLineWidth = new NumberField( 4 );
+		nfLineWidth = new NumberField( 3 );
 		nfLineWidth.setToolTipText( "Width of centre lines in pixels" );
 		nfLineWidth.addListener( v -> 
 		{
@@ -158,7 +158,7 @@ public class SkeletonPropertiesPanel extends JPanel
 		});
 		pShowNodes = cell( "Nodes", cbShowNodes );
 		
-		nfNodeScale = new NumberField( 4 );
+		nfNodeScale = new NumberField( 3 );
 		nfNodeScale.setToolTipText( "Node sphere radius = node radius times this" );
 		nfNodeScale.addListener( v -> 
 		{
@@ -213,6 +213,11 @@ public class SkeletonPropertiesPanel extends JPanel
 	
 	private static JPanelConsistent cell(final String label, final Component comp)
 	{
+		// A text field can shrink to a few pixels, and GridBagLayout shrinks every part to its minimum as soon as
+		// the panel is narrower than preferred: all fields would collapse at once. Keep their width, so a narrow
+		// panel is cut at the right instead, as the Mesh panel is (its widest rows are combo boxes).
+		if(comp instanceof NumberField)
+			comp.setMinimumSize( comp.getPreferredSize() );
 		final JPanelConsistent p = new JPanelConsistent( new GridBagLayout() );
 		final GridBagConstraints gbc = new GridBagConstraints();
 		GBCHelper.alighLeft( gbc );
