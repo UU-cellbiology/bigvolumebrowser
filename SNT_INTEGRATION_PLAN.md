@@ -46,6 +46,7 @@ Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegrat
 | `a3ae3782` | SNT Stream data in BVB (shared sources, timepoint linked with SNT's stream viewer) |
 | `eb35b120` | Path display options (isolation, only selected, only active C/T) and selection sync |
 | `a417ea92` | Tracing by clicking in BVB (Phase 5b, first version) |
+| `70940763` | SNT card laid out like the BVV viewer's (flat toolbar, sync icon, status row) |
 
 Related release: bvv-playground 0.6.6 (its range slider called a FlatLaf method whose signature changed in 3.8).
 
@@ -274,7 +275,7 @@ Compared with SNT's BVV viewer, which uses maximum intensity only: it picks the 
 
 | Item | Status | Notes |
 |---|---|---|
-| Tracing controls in the SNT card | ✅ | Laid out like SNT's BVV "SNT Controls" card (27 Dec 2026, not committed): a flat toolbar with the three mode buttons (No tracing: hand, Manual: pen, Interactive: route; icons at SNT's 1.1 scale) and the sync button (SNT's two-arrows icon, replaces the "Sync with SNT" text button) on the right; below, a row with Undo, Finish, Discard, a status bar (moves while A* searches; the full message in its tooltip) and Cancel search. |
+| Tracing controls in the SNT card | ✅ | Laid out like SNT's BVV "SNT Controls" card (27 Dec 2026, SNT `70940763`): a flat toolbar with the three mode buttons (No tracing: hand, Manual: pen, Interactive: route; icons at SNT's 1.1 scale) and the sync button (SNT's two-arrows icon, replaces the "Sync with SNT" text button) on the right; below, a row with Undo, Finish, Discard, a status bar (moves while A* searches; the full message in its tooltip) and Cancel search. |
 | Click to trace | ✅ | Left click on BVB's canvas (not a drag: under 4 px of movement), picked off the Swing thread with `bvb.pickVolume` on SNT's tracing channel (its BVB source, else any visible volume). First click starts a path; next clicks trace a segment with `snt.autoTrace` (A*, with progress and cancel) or `snt.manualTrace`; double-click finishes and adds the path to the Path Manager (one click only: a single-point soma). Ignored while SNT is paused, tracing is paused, or SNT is loading or saving. |
 | Branching | ✅ | Alt+click on a path starts the new path from it: `bvb.pickSkeleton` gives the branch id (= path id) and node, which becomes the fork point; the parent path gets selected. |
 | Path in progress | ✅ | A cyan transient skeleton, updated after each segment, undo and discard. BVB restarts are blocked while it exists (`getRestartBlockReason`). |
