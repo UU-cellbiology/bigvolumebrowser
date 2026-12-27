@@ -270,11 +270,11 @@ Compared with SNT's BVV viewer, which uses maximum intensity only: it picks the 
 
 ## Phase 5b: interactive tracing in the BVB viewer (SNT side, after picking)
 
-🟡 First version done in the SNT fork (`a417ea92`): `sc.fiji.snt.viewer.BvbTracer`, shown in SNT's "SNT" card in BVB above "Sync with SNT".
+🟡 First version done in the SNT fork (`a417ea92`): `sc.fiji.snt.viewer.BvbTracer`, shown in SNT's "SNT" card in BVB.
 
 | Item | Status | Notes |
 |---|---|---|
-| Tracing controls in the SNT card | ✅ | As in SNT's BVV toolbar: three mode buttons (No tracing: hand, Manual: pen, Interactive: route), then Finish, Undo segment, Discard, and a status line ("Path started…", "Tracing… 1,234 nodes explored", "Path finished"). |
+| Tracing controls in the SNT card | ✅ | Laid out like SNT's BVV "SNT Controls" card (27 Dec 2026, not committed): a flat toolbar with the three mode buttons (No tracing: hand, Manual: pen, Interactive: route; icons at SNT's 1.1 scale) and the sync button (SNT's two-arrows icon, replaces the "Sync with SNT" text button) on the right; below, a row with Undo, Finish, Discard, a status bar (moves while A* searches; the full message in its tooltip) and Cancel search. |
 | Click to trace | ✅ | Left click on BVB's canvas (not a drag: under 4 px of movement), picked off the Swing thread with `bvb.pickVolume` on SNT's tracing channel (its BVB source, else any visible volume). First click starts a path; next clicks trace a segment with `snt.autoTrace` (A*, with progress and cancel) or `snt.manualTrace`; double-click finishes and adds the path to the Path Manager (one click only: a single-point soma). Ignored while SNT is paused, tracing is paused, or SNT is loading or saving. |
 | Branching | ✅ | Alt+click on a path starts the new path from it: `bvb.pickSkeleton` gives the branch id (= path id) and node, which becomes the fork point; the parent path gets selected. |
 | Path in progress | ✅ | A cyan transient skeleton, updated after each segment, undo and discard. BVB restarts are blocked while it exists (`getRestartBlockReason`). |

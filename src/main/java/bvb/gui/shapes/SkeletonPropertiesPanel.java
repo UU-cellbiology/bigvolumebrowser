@@ -129,17 +129,17 @@ public class SkeletonPropertiesPanel extends JPanel
 		});
 		pUseRadii = cell( "  Use radii", cbUseRadii );
 		
-		nfDefaultRadius = new NumberField( 5 );
+		nfDefaultRadius = new NumberField( 4 );
 		nfDefaultRadius.setToolTipText( "Radius of nodes without one (world units). 0 = automatic." );
 		nfDefaultRadius.addListener( v -> apply( sk -> sk.setDefaultRadius( v > 0 ? v : Double.NaN ) ) );
 		pDefaultRadius = cell( "Default radius (0 = auto): ", nfDefaultRadius );
 		
 		nfTubeSides = new NumberField( 3 );
 		nfTubeSides.setIntegersOnly( true );
-		nfTubeSides.setToolTipText( "Number of sides of the tubes (3 or more)" );
+		//nfTubeSides.setToolTipText( "Number of sides of the tubes (3 or more)" );
 		nfTubeSides.addListener( v -> apply( sk -> sk.setTubeSides( (int) Math.round( v ) ) ) );
-		pTubeSides = cell( "Sides: ", nfTubeSides );
-		
+		pTubeSides = cell( "Tube sides:", nfTubeSides );
+		pTubeSides.setToolTipText( "Flat faces around each tube (3 or more):");
 		nfLineWidth = new NumberField( 4 );
 		nfLineWidth.setToolTipText( "Width of centre lines in pixels" );
 		nfLineWidth.addListener( v -> 
@@ -186,20 +186,24 @@ public class SkeletonPropertiesPanel extends JPanel
 		add( pMode, gbc );
 		gbc.gridx++;
 		add( pNodeColors, gbc );
+		
 		gbc.gridx = 0;
 		gbc.gridy++;
 		add( pRadiusScale, gbc );
 		gbc.gridx++;
 		add( pUseRadii, gbc );
+		
 		gbc.gridx = 0;
 		gbc.gridy++;
 		gbc.gridwidth = 2;
 		add( pDefaultRadius, gbc );
+		
 		gbc.gridwidth = 1;
 		gbc.gridy++;
 		add( pTubeSides, gbc );
 		gbc.gridx++;
 		add( pLineWidth, gbc );
+		
 		gbc.gridx = 0;
 		gbc.gridy++;
 		add( pShowNodes, gbc );
