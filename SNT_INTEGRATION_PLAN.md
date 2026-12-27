@@ -56,6 +56,7 @@ Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegrat
 | `66a9566a` | Branch from the clicked point of a path (node inserted between two nodes) |
 | `fb4c85fe` | Continue extending a selected path; thin path-in-progress tube |
 | `67a6238c` | Select paths by clicking with tracing off |
+| `e99d41a4` | Space and Z for tracing |
 
 Related release: bvv-playground 0.6.6 (its range slider called a FlatLaf method whose signature changed in 3.8).
 
@@ -291,7 +292,8 @@ Compared with SNT's BVV viewer, which uses maximum intensity only: it picks the 
 | Continue extending | ✅ | Tape button in the card's second row (SNT's icon for "Continue Extending"), with one path selected in SNT and a tracing mode on: the next clicks trace on from the path's last node, as in SNT's image canvas (SNT's BVV viewer instead needs the first click near the path's end). The traced segments are kept apart until the path is finished, then appended to the selected path (`Path.add`, which skips the repeated end node), so Undo and Discard leave the path as it was; undoing every segment goes back to its end. Tested (27 Dec 2026, SNT `fb4c85fe`): Path 4 extended by a manual segment (16 → 17 nodes, no new path, still selected); undo back to its end; extend then discard left it unchanged; messages without a tracing mode or a selected path. |
 | Path in progress | ✅ | A thin cyan transient skeleton (radius one voxel: traced segments have no radii, and BVB's automatic radius made a long manual segment a fat tube; fixed 27 Dec 2026, SNT `fb4c85fe`), updated after each segment, undo and discard. BVB restarts are blocked while it exists (`getRestartBlockReason`). |
 | Tested | ✅ | OP_1 in SNT, clicks sent to BVB's canvas: two clicks on path 3's ends gave a 7-node A* path (new tree, "Arbor 2" in BVB's data tree); Alt+click on path 11 then a click gave a branch whose parent is path 11; discard cleared the path in progress. |
-| Still to do | ⬜ | Space to hold "No tracing"; Ctrl+Z; the Click in 3D options (now BVB's defaults: closest volume, 11 px, snap 3 voxels) in SNT's card or a call to `showClickIn3DCard`. |
+| Keys | ✅ | As SNT's image canvas and BVV viewer: **Z** undoes the last segment (not Ctrl+Z: in BVB that rotates the view about Z; plain Z only picks the axis of the arrow keys, which still happens). **Space** tapped toggles between "No tracing" and the last tracing mode, held (over 200 ms, as BVV) pauses tracing until released; neither discards the path in progress, so clicks select paths meanwhile and tracing goes on after. The hand button still discards it. Installed in BVB's key bindings (`bvb.getKeybindings()`, id "snt"), removed on detach; ignored while a text field has the focus. Tested (27 Dec 2026, SNT `e99d41a4`): tap on/off, Z, Ctrl+Z (rotates, no undo), select while off and while held, key repeat during a hold, the last mode (interactive) coming back. Not tested: typing in a card's text field. |
+| Still to do | ⬜ | The Click in 3D options (now BVB's defaults: closest volume, 11 px, snap 3 voxels) in SNT's card or a call to `showClickIn3DCard`. |
 
 Remaining from the original outline:
 
@@ -326,7 +328,7 @@ Remaining from the original outline:
 
 Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor); Phase 4 (click ray, volume picking in all render types and clip modes, skeleton picking; the "Click in 3D" card, hidden for now). In the SNT fork: Phase 5a (the `Bvb` viewer: SNT's image or streamed data, paths, bookmarks and script annotations, timepoints linked both ways, SNT's display options, the 3D tab row) and a first version of Phase 5b (trace, branch, finish, undo and discard by clicking in BVB).
 
-1. **Finish Phase 5b** (the "Still to do" row): Space and Ctrl+Z, and the Click in 3D options from SNT's card. Then try a real tracing session on a bigger image, in both image and stream mode.
+1. **Finish Phase 5b** (the "Still to do" row): the Click in 3D options from SNT's card. Then try a real tracing session on a bigger image, in both image and stream mode.
 2. **Share with Tiago**: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, agree on a BVB release for SNT to pin, and ask about the open points below (especially `BvbTracer` vs refactoring `AbstractTracer`).
 3. **MouseLight reconstructions test** (Phase 0): the long-range axon and ~100-tree scene, standalone and through SNT's viewer (see the Phase 0 row for what to measure). Answers whether whole-skeleton rebuilds and tube end caps are fast enough.
 4. **SNT data locked in BVB** (Phase 4 row): host-owned flag, Transform and Remove disabled, SNT's icon in the data tree.
