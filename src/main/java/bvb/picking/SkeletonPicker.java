@@ -139,7 +139,7 @@ public class SkeletonPicker
 			{
 				final Projected p = project( br );
 				for(int i = 1; i < br.size(); i++)
-					testSegment( best, br, p, i - 1, i, i - 1, i );
+					testSegment( best, br, p, i - 1, i, i - 1, i, i - 1 );
 				testJoinToParent( best, br, p );
 				if(nodes || br.size() == 1)
 					for(int i = 0; i < br.size(); i++)
@@ -158,11 +158,15 @@ public class SkeletonPicker
 			final Projected joined = new Projected( 2 );
 			joined.set( 0, this, parent, br.getParentNode(), radii.radius( br, 0 ) );
 			joined.copy( 1, p, 0 );
-			testSegment( best, br, joined, 0, 1, 0, 0 );
+			testSegment( best, br, joined, 0, 1, 0, 0, -1 );
 		}
 		
-		/** a segment between projected points a and b; nodeA and nodeB are their node indices in the branch **/
-		private void testSegment(final Best best, final SkeletonData.Branch br, final Projected p, final int a, final int b, final int nodeA, final int nodeB)
+		/** 
+		 * a segment between projected points a and b; nodeA and nodeB are their node indices in the branch, 
+		 * segment is reported in the pick (-1 for the join to the parent, which is not a segment of the branch) 
+		 **/
+		private void testSegment(final Best best, final SkeletonData.Branch br, final Projected p, final int a, final int b, 
+				final int nodeA, final int nodeB, final int segment)
 		{
 			if(!p.visible[a] || !p.visible[b])
 				return;
@@ -177,7 +181,7 @@ public class SkeletonPicker
 			final double [] world = new double[3];
 			for(int d = 0; d < 3; d++)
 				world[d] = lerp( p.world[a][d], p.world[b][d], s );
-			offer( best, br, s < 0.5 ? nodeA : nodeB, world, distance, distance <= drawn, lerp( p.depth[a], p.depth[b], s ) );
+			offer( best, br, s < 0.5 ? nodeA : nodeB, segment, s, world, distance, distance <= drawn, lerp( p.depth[a], p.depth[b], s ) );
 		}
 		
 		/** a node sphere (shown nodes, or a single-node branch such as a soma) **/
@@ -189,11 +193,11 @@ public class SkeletonPicker
 			final double drawn = p.radius[i] * (nodes ? nodeScale : 1.0);
 			if(distance > Math.max( drawn, tolerance ))
 				return;
-			offer( best, br, i, p.world[i].clone(), distance, distance <= drawn, p.depth[i] );
+			offer( best, br, i, -1, 0, p.world[i].clone(), distance, distance <= drawn, p.depth[i] );
 		}
 		
-		private void offer(final Best best, final SkeletonData.Branch br, final int node, final double [] world, 
-				final double distance, final boolean onShape, final double depth)
+		private void offer(final Best best, final SkeletonData.Branch br, final int node, final int segment, final double fraction, 
+				final double [] world, final double distance, final boolean onShape, final double depth)
 		{
 			if(clip.hidesWorld( world ))
 				return;
@@ -201,6 +205,8 @@ public class SkeletonPicker
 			pick.shape = shape;
 			pick.branchId = br.getId();
 			pick.node = node;
+			pick.segment = segment;
+			pick.fraction = segment < 0 ? 0 : fraction;
 			System.arraycopy( world, 0, pick.world, 0, 3 );
 			pick.distance = distance;
 			pick.onShape = onShape;

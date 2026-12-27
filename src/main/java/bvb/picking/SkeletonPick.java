@@ -41,6 +41,15 @@ public class SkeletonPick
 	/** index, within the branch, of the node nearest to the click **/
 	public int node;
 	
+	/** 
+	 * the segment hit, from node {@code segment} to node {@code segment + 1} of the branch; 
+	 * -1 if a node sphere or the join to the parent branch was hit (then use {@link #node}) 
+	 **/
+	public int segment = -1;
+	
+	/** where along {@link #segment} the click is, 0 (at its first node) to 1 (at the next), measured on the screen **/
+	public double fraction;
+	
 	/** the point of the skeleton's centre line nearest to the click, in world coordinates **/
 	public final double [] world = new double[3];
 	
@@ -56,7 +65,8 @@ public class SkeletonPick
 	@Override
 	public String toString()
 	{
-		return String.format( "SkeletonPick[%s, branch %d, node %d, world (%.3f, %.3f, %.3f), %.1f px%s, depth %.4f]", 
-				shape, branchId, node, world[0], world[1], world[2], distance, onShape ? " on shape" : " near", depth );
+		final String seg = segment < 0 ? "" : String.format( ", segment %d at %.2f", segment, fraction );
+		return String.format( "SkeletonPick[%s, branch %d, node %d%s, world (%.3f, %.3f, %.3f), %.1f px%s, depth %.4f]", 
+				shape, branchId, node, seg, world[0], world[1], world[2], distance, onShape ? " on shape" : " near", depth );
 	}
 }

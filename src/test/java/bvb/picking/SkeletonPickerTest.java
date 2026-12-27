@@ -101,6 +101,30 @@ public class SkeletonPickerTest
 	}
 	
 	@Test
+	public void segmentAndFraction()
+	{
+		final SkeletonShape t = tree( 0 );
+		// trunk nodes every 25: x 60 is on the segment from node 2 (x 50) to node 3 (x 75), 0.4 along it
+		final SkeletonPick p = pick( 60, 1, t );
+		assertEquals( 2, p.segment );
+		assertEquals( 0.4, p.fraction, 1e-9 );
+		assertEquals( 2, p.node );
+		// at a node: fraction 0 or 1 of a segment next to it
+		final SkeletonPick atNode = pick( 75, 1, t );
+		assertEquals( 75, atNode.world[0], 1e-9 );
+		assertTrue( ( atNode.segment == 2 && Math.abs( atNode.fraction - 1 ) < 1e-9 ) 
+				|| ( atNode.segment == 3 && Math.abs( atNode.fraction ) < 1e-9 ) );
+		// the join to the parent is not a segment of the branch
+		assertEquals( -1, pick( 51, 12, t ).segment );
+		// a node sphere neither
+		t.setShowNodes( true );
+		t.setNodeScale( 2 );
+		final SkeletonPick sphere = pick( 75, 6, t );
+		assertEquals( -1, sphere.segment );
+		assertEquals( 3, sphere.node );
+	}
+	
+	@Test
 	public void branchAndJoin()
 	{
 		final SkeletonShape t = tree( 0 );
