@@ -1,6 +1,6 @@
 # SNT ↔ BVB integration: plan and status
 
-Updated 24 Dec 2026 (Phases 1, 2, 3b and 4 done on the BVB side, Phase 3 mostly done; in a local SNT fork, Phase 5a done (SNT shows its image or streamed data, paths and bookmarks in BVB and keeps them in sync, timepoints linked both ways) and a first version of Phase 5b (tracing by clicking in BVB)). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
+Updated 27 Dec 2026 (Phases 1, 2, 3b and 4 done on the BVB side, Phase 3 mostly done; in a local SNT fork, Phase 5a done (SNT shows its image or streamed data, paths and bookmarks in BVB and keeps them in sync, timepoints linked both ways) and a first version of Phase 5b (tracing by clicking in BVB, from an SNT card laid out like SNT's BVV card)). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
 
 Commits on the branch so far:
 
@@ -34,6 +34,10 @@ Commits on the branch so far:
 | `3b0a205`, `50f9690`, `75a45eb`, `fb4440d`, `aaf0f12`, `ec39413`, `38627ef` | Plan updates (Phase 5a steps, SNT-side API, MouseLight test) |
 | `f65bf94` | Volume picking and the "Click in 3D" card |
 | `27febc7` | Skeleton picking; "Click in 3D" card hidden for now |
+| `164cecd`, `3b359ad`, `69e268e`, `dc5c593` | Plan updates (Phase 4 done, Phase 5b, SNT card and 3D tab row) |
+| `955861c` | Clean up (Eugene) |
+| `4c1b061` | Skeleton tab: "Tube sides" label and tooltip (Eugene) |
+| `91d929e` | Skeleton properties panel narrows like the Mesh panel |
 
 Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, not pushed):
 
@@ -156,7 +160,7 @@ SNT changes outside `Bvb`: the 3D tab row and `bvbSNT` field (`SNTUI`), the sync
 | 2. Tubes with per-node radius (rotation-minimising frames), spheres at junctions and tips, VisMesh shading modes | ✅ | `SkeletonMeshBuilder`. One mesh per skeleton. Tube sides, radius scale, use radii and default radius are settable. |
 | 3. Nodes as `VisSpots` | ✅ | `setShowNodes(true)`, `setNodeScale(k)`: a shaded sphere (with sphere depth) at every node, diameter = 2 × node radius × k (default 1.5, so they show outside the tubes). In tubes and lines mode. Node colours or the shape colour; follows `recolorSkeleton`, opacity, clipping, transform and timepoints. Changing node settings does not rebuild the tubes. Both settings are saved in scenes and can be keyframed. No colour-by-value yet (comes with item 4). Fixed in `VisSpots` along the way: GPU buffers were never freed (`releaseGPU` added, also for spots shapes), and changing colours after the first upload wrote them to the wrong attribute. |
 | 4. Colour by value (LUT, min/max, gamma) and a palette by SWC type (later, optional) | 🟡 | Per-vertex ARGB is supported in `VisMesh`. The type palette (`SkeletonData.typeColor`) is applied at import (SWC, and SNT paths without their own colour). No LUT, and no switching colour mode after loading. |
-| 5. Skeleton properties panel | ✅ | "Skeleton" tab in Shapes render (`SkeletonPropertiesPanel`): render (tubes or lines), node colours, radius scale, use radii, default radius (0 = auto), tube sides, line width, nodes and node scale. Works on all selected skeletons, highlights settings that differ, greys out what does not apply (sides for lines, line width for tubes, scale without nodes). Changes run on a background thread in order, so a mesh rebuild does not block the UI. Colour and surface stay in the Mesh tab; with node colours, its colour picker only sets opacity. No colour mode (by type or value) yet. |
+| 5. Skeleton properties panel | ✅ | "Skeleton" tab in Shapes render (`SkeletonPropertiesPanel`): render (tubes or lines), node colours, radius scale, use radii, default radius (0 = auto), tube sides, line width, nodes and node scale. Works on all selected skeletons, highlights settings that differ, greys out what does not apply (sides for lines, line width for tubes, scale without nodes). Changes run on a background thread in order, so a mesh rebuild does not block the UI. Colour and surface stay in the Mesh tab; with node colours, its colour picker only sets opacity. No colour mode (by type or value) yet. When the card is narrowed, the number fields keep their width and the labels shorten, as in the Mesh tab (before, every field collapsed to a few pixels as soon as the panel was narrower than it wanted; `91d929e`). |
 | Clipping, shape transform, OIT, timepoints | ✅ | Come from `MeshShape` / `VisMesh`; the line and node renderers copy the mesh's clip and transform settings every frame |
 | Large coordinates (about 20,000–40,000 µm) | ✅ | Tested. Positions are computed in double precision and uploaded as floats. |
 
