@@ -1,6 +1,6 @@
 # SNT ↔ BVB integration: plan and status
 
-Updated 28 Dec 2026 (Phases 1, 2, 3b and 4 done on the BVB side, Phase 3 mostly done; in a local SNT fork, Phase 5a done (SNT shows its image or streamed data, paths and bookmarks in BVB and keeps them in sync, timepoints linked both ways) and Phase 5b nearly done (tracing, branching, extending and selecting paths by clicking in BVB, with SNT's keys (Z, Ctrl+Z, Enter, Esc, G, Space), from an SNT card laid out like SNT's BVV card; left: a tracing session on a bigger image)). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
+Updated 28 Dec 2026 (Phases 1, 2, 3b and 4 done on the BVB side, Phase 3 mostly done; in a local SNT fork, Phase 5a done (SNT shows its image or streamed data, paths and bookmarks in BVB and keeps them in sync, timepoints linked both ways) and Phase 5b nearly done (tracing, branching, extending and selecting paths by clicking in BVB, with SNT's keys (Z, Ctrl+Z, Enter, Esc, G, Space) and a right-click menu, from an SNT card laid out like SNT's BVV card; left: a tracing session on a bigger image)). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
 
 Commits on the branch so far:
 
@@ -40,7 +40,7 @@ Commits on the branch so far:
 | `91d929e` | Skeleton properties panel narrows like the Mesh panel |
 | `16590bd` | Skeleton pick reports the segment hit and how far along it (for branching between nodes) |
 | `a813c17` | Pick the skeleton nearest to a point on the screen (for SNT's G key) |
-| `804a5c8`, `967f0f3`, `f2710ef`, `993492f`, `0af57e0`, `d76da5a`, `28706ba`, `aaa5059` | Plan updates (Phase 5b: extending, selecting, keys; BVB's click options left to Tiago) |
+| `804a5c8`, `967f0f3`, `f2710ef`, `993492f`, `0af57e0`, `d76da5a`, `28706ba`, `aaa5059`, `74a4f3b`, `9ab8bec` | Plan updates (Phase 5b: extending, selecting, keys, right-click menu; BVB's click options left to Tiago) |
 
 Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, not pushed):
 
@@ -106,6 +106,7 @@ ValuePair<AbstractSpimData<?>, List<BvvStackSource<?>>> img = bvb.openData(pathO
 RandomAccessibleInterval<T> px = bvb.getSourceRAI(img.getB().get(0), t, level);         // + getSourceTransform, getVoxelSize
 VolumePick vp = bvb.pickVolume(canvasPoint, sourceOrNull);  // world/voxel point under a click, as the volume is rendered
 SkeletonPick sp = bvb.pickSkeleton(canvasPoint);           // skeleton, branch id, node under a click
+SkeletonPick sn = bvb.pickNearestSkeleton(canvasPoint);    // the skeleton nearest on the screen, however far (SNT's G key)
 bvb.showClickIn3DCard(expanded);                           // the hidden "Click in 3D" options card, for hosts
 ```
 
@@ -210,7 +211,7 @@ SNT depends on BVB, never the other way round. Calls back from BVB to SNT go thr
 |---|---|---|
 | BVB closed, BVB restarted | SNT drops or re-adds its handles | ✅ `Listener.bvbClosed()`, `bvbRestarted()` |
 | Shape removed by the user | Otherwise SNT keeps a dead handle and re-adds the skeleton on the next sync. All removals go through `bvb.removeShapes`, so it is a one-place hook. | ⏸ Skipped for now: BVB has no way for the user to remove shapes yet |
-| Pick: skeleton, branch id, node (and volume point) | Click a branch in BVB, select the path in SNT (Phase 4) | ✅ as calls rather than events: `pickSkeleton`, `pickVolume`; SNT listens to the canvas itself (`BvbTracer`). Selecting a path by clicking it is not wired yet. |
+| Pick: skeleton, branch id, node (and volume point) | Click a branch in BVB, select the path in SNT (Phase 4) | ✅ as calls rather than events: `pickSkeleton`, `pickVolume`; SNT listens to the canvas itself (`BvbTracer`): it selects a path by clicking it (SNT `67a6238c`) and the nearest one with G (`pickNearestSkeleton`, BVB `a813c17`, SNT `ab5c2f67`). |
 | Timepoint changed | SNT's frame follows BVB's slider | ✅ `BVBHost.timePointChanged` |
 | View changed | Only if SNT needs it | ✅ `BVBHost.viewChanged` (every frame while dragging) |
 | Display setting changed (shape, property name, new value) | Only if SNT shows or saves the style. One generic event covers every setting, using the names already in `PropertyRegistry` (`skel_renderMode`, `skel_lineWidth`, …). Needs a central place where panels change settings; today they call the setters directly. | ⬜ |
@@ -287,7 +288,7 @@ Compared with SNT's BVV viewer, which uses maximum intensity only: it picks the 
 
 ## Phase 5b: interactive tracing in the BVB viewer (SNT side, after picking)
 
-🟡 Nearly done in the SNT fork (first version `a417ea92`, then branching between nodes, extending, selecting and keys up to `ab5c2f67`, 28 Dec 2026): `sc.fiji.snt.viewer.BvbTracer` (about 820 lines), shown in SNT's "SNT" card in BVB. Left: a real tracing session on a bigger image.
+🟡 Nearly done in the SNT fork (first version `a417ea92`, then branching between nodes, extending, selecting, keys and a right-click menu up to `314fcb8e`, 28 Dec 2026): `sc.fiji.snt.viewer.BvbTracer` (about 820 lines), shown in SNT's "SNT" card in BVB. Left: a real tracing session on a bigger image.
 
 | Item | Status | Notes |
 |---|---|---|
@@ -300,17 +301,17 @@ Compared with SNT's BVV viewer, which uses maximum intensity only: it picks the 
 | Tested | ✅ | OP_1 in SNT, clicks sent to BVB's canvas: two clicks on path 3's ends gave a 7-node A* path (new tree, "Arbor 2" in BVB's data tree); Alt+click on path 11 then a click gave a branch whose parent is path 11; discard cleared the path in progress. |
 | Keys | ✅ | As SNT's image canvas and BVV viewer: **Z** and **Ctrl+Z** (Cmd+Z on macOS) undo the last segment. With BVB opened from SNT, Ctrl+Z no longer rotates the view about its Z axis (BVB's own key; the Transform card still rotates, and Ctrl+X/Ctrl+Y are unchanged); plain Z still also picks the axis of the arrow keys. Decided with the user 28 Dec 2026. **Enter** finishes the path and **Esc** discards it; with no path in progress they go on to BVB's own keys (Esc ends BVB's manual transform mode). **G** selects the path nearest the mouse on the screen, however far (`bvb.pickNearestSkeleton`, as SNT's BVV viewer finds the nearest path without a limit), **Shift+G** adds it, **Alt+G** deselects the path selected last, **Shift+Alt+G** deselects all; in every mode. **Space** tapped toggles between "No tracing" and the last tracing mode, held (over 200 ms, as BVV) pauses tracing until released; neither discards the path in progress, so clicks select paths meanwhile and tracing goes on after. The hand button still discards it. Installed in BVB's key bindings (`bvb.getKeybindings()`, id "snt"), removed on detach; ignored while a text field has the focus (or the key event comes from one). Tested (27 Dec 2026, SNT `e99d41a4`): tap on/off, Z, Ctrl+Z (rotates, no undo), select while off and while held, key repeat during a hold, the last mode (interactive) coming back. Ctrl+Z tested 28 Dec 2026 (SNT `de8c3412`): undoes, never rotates (also with no path in progress), Ctrl+X still rotates. Enter, Esc and G tested 28 Dec 2026 (SNT `ab5c2f67`): Enter added the path (49 → 50), Esc discarded one; T then Esc while tracing discarded the path and left BVB's manual transform on, the next Esc turned it off; G from the top-left corner and Shift+G from the bottom selected the paths nearest by centre line (Path 14, 255 px; Path 1, 229 px), Shift+G on Path 11 added it, Alt+G removed it, Shift+Alt+G cleared all; in a focused text field, typing G types a "g", and Esc and Shift+Alt+G change nothing. In one run of two, Alt+G removed Path 1 instead of Path 11 (see the open points). |
 | Right-click menu | ✅ | New class `BvbMenu` (SNT fork): a right click without moving opens it (a right drag still pans BVB's view). The items of SNT's BVV viewer menu (`BigViewerMenu`) that BVB can do, with SNT's shared labels, icons and keys (`ContextMenuCommand`), acting at the point the menu was opened at: Grab Nearest Path, Add Nearest Path to Selection, Deselect Last Path, Select None; Bookmark Cursor Position (on the volume, into SNT's Bookmarks tab; not for streamed data, where SNT's BVV viewer uses its own markers); Sholl Analysis at Nearest Node (of the selected paths, else of the path nearest on the screen); Continue Extending <path>; Fork at Nearest Node (as Alt+click there); Undo Last Segment, Finish Path, Discard Path (BVV's menu has no Discard); Pause Tracing, Pause SNT (everything else disabled while SNT is paused, as BVV). Left out, as they have no BVB equivalent: the crop-only items, Hide Paths (H), Path Orientation (O), Edit Mode. SNT `314fcb8e`. Tested (28 Dec 2026): a right drag opens no menu; items enabled by state (no tracing, a selected path, a path in progress, SNT paused); Grab selected Path 11; a bookmark added (0 → 1); Continue Extending Path 11 (52 → 53 nodes, no new path); Fork on Path 4, Undo, Finish (Path 50, parent Path 4); Discard; Select None; Pause and resume SNT; Sholl started at node 25 of Path 11. |
-| Still to do | ⬜ | A real tracing session on a bigger image, in image and stream mode. |
+| Still to do | ⬜ | A real tracing session on a bigger image, in image and stream mode, ending with recolouring the paths by a metric (SNT's colour coding). |
 
 Remaining from the original outline:
 
-- One small refactor in SNT first: `AbstractTracer.ensurePathOverlay()` / `ensureTracingOverlay()` return the concrete `Bvv.PathOverlay` / `Bvv.AnnotationOverlay` types; replace them with interfaces so a BVB version can be plugged in.
-- `resolveClickWorldPosition` → `pickVolume`; node and path selection → `pickSkeleton` (Phase 4).
-- The in-progress temporary path → the transient skeleton (done on the BVB side), with BVB restarts blocked while tracing (`BVBHost.getRestartBlockReason`, done).
-- Snapshots and viewer settings save/load through BVB.
-- A* search and path fitting stay in SNT, which only sends the results to BVB.
+- ⏸ Not done, replaced by a new class (`BvbTracer`); whether to refactor instead is an open point for Tiago. One small refactor in SNT first: `AbstractTracer.ensurePathOverlay()` / `ensureTracingOverlay()` return the concrete `Bvv.PathOverlay` / `Bvv.AnnotationOverlay` types; replace them with interfaces so a BVB version can be plugged in.
+- ✅ `resolveClickWorldPosition` → `pickVolume`; node and path selection → `pickSkeleton` (Phase 4).
+- ✅ The in-progress temporary path → the transient skeleton (done on the BVB side), with BVB restarts blocked while tracing (`BVBHost.getRestartBlockReason`, done).
+- ⬜ Snapshots and viewer settings save/load through BVB (not started on the SNT side).
+- ✅ A* search and path fitting stay in SNT, which only sends the results to BVB.
 
-**Done when:** a full interactive-tracing session (start a path, follow a neurite, fork, finish, recolour by a metric) works in BVB as it does in SNT's current BVV viewer.
+**Done when:** a full interactive-tracing session (start a path, follow a neurite, fork, finish, recolour by a metric) works in BVB as it does in SNT's current BVV viewer. **Mostly:** start, follow, fork and finish are tested on `OP_1` (49 paths) by clicks sent to BVB's canvas; recolouring by a metric goes through the same colour sync as path colours (Phase 5a) but has not been tried, and no session has been done by hand on a bigger image yet.
 
 ## Phase 6: integration and polish
 
@@ -335,7 +336,7 @@ Remaining from the original outline:
 
 Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor); Phase 4 (click ray, volume picking in all render types and clip modes, skeleton picking; the "Click in 3D" card, hidden for now). In the SNT fork: Phase 5a (the `Bvb` viewer: SNT's image or streamed data, paths, bookmarks and script annotations, timepoints linked both ways, SNT's display options, the 3D tab row) and most of Phase 5b (trace, branch anywhere on a path, continue extending, finish, undo and discard by clicking in BVB; select paths with tracing off; Z / Ctrl+Z, Enter, Esc, G and Space as in SNT; a right-click menu).
 
-1. **Finish Phase 5b**: try a real tracing session on a bigger image, in both image and stream mode.
+1. **Finish Phase 5b**: try a real tracing session on a bigger image, in both image and stream mode, and recolour the paths by a metric.
 2. **Share with Tiago**: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, agree on a BVB release for SNT to pin, and ask about the open points below (especially `BvbTracer` vs refactoring `AbstractTracer`).
 3. **MouseLight reconstructions test** (Phase 0): the long-range axon and ~100-tree scene, standalone and through SNT's viewer (see the Phase 0 row for what to measure). Answers whether whole-skeleton rebuilds and tube end caps are fast enough.
 4. **SNT data locked in BVB** (Phase 4 row): host-owned flag, Transform and Remove disabled, SNT's icon in the data tree.
