@@ -89,14 +89,27 @@ public class Misc
 		return transformSource.estimateBounds( interval );
 	}
 	
+	/** The number of timepoints of a source: those where it is present, counted from 0.
+	 * A source present at any timepoint (e.g. a RandomAccessibleIntervalSource made from a 3D image)
+	 * counts as one: counting would never end. **/
+	public static int getNumTimePoints(final Source<?> source)
+	{
+		if(source.isPresent( Integer.MAX_VALUE ))
+			return 1;
+		int nTimePoints = 0;
+		while(source.isPresent( nTimePoints ))
+			nTimePoints++;
+		return nTimePoints;
+	}
+	
 	public static RealInterval getSourceBoundingBoxAllTP(final Source<?> source)
 	{
 		RealInterval interval = null;
 		if ( source != null )
 		{
 			//get the range over all timepoints
-			int t = 0;
-			while(source.isPresent( t ))
+			final int nTimePoints = getNumTimePoints( source );
+			for(int t = 0; t < nTimePoints; t++)
 			{
 				if(interval == null)
 				{
@@ -106,8 +119,6 @@ public class Misc
 				{
 					interval = Intervals.union( interval, Misc.getSourceBoundingBox(source,t,0));
 				}
-					
-				t++;
 			}
 		}
 		return interval;
@@ -119,8 +130,8 @@ public class Misc
 		if ( source != null )
 		{
 			//get the range over all timepoints
-			int t = 0;
-			while(source.isPresent( t ))
+			final int nTimePoints = getNumTimePoints( source );
+			for(int t = 0; t < nTimePoints; t++)
 			{
 				if(interval == null)
 				{
@@ -130,8 +141,6 @@ public class Misc
 				{
 					interval = Intervals.union( interval, Misc.getSourceBoundingBoxNoFixed(source,t,0));
 				}
-					
-				t++;
 			}
 		}
 		return interval;

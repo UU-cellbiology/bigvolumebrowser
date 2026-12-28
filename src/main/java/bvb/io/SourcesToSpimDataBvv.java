@@ -28,6 +28,7 @@
  */
 package bvb.io;
 
+import bvb.utils.Misc;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -105,10 +106,7 @@ public class SourcesToSpimDataBvv
 		
 		for(final Source<?> src:srcs)
 		{
-			int numTP = 0;
-			while(src.isPresent( numTP ))
-				numTP++;
-			numTimepoints = Math.max( numTP, numTimepoints);
+			numTimepoints = Math.max( Misc.getNumTimePoints( src ), numTimepoints);
 		}
 		
 		boolean bUseInternalSourceNames = false;
