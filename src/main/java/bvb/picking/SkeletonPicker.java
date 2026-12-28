@@ -47,6 +47,9 @@ import bvb.shapes.SkeletonShape;
  * sphere is a hit; a click within {@link #getTolerance()} pixels of the centre line is a near hit, 
  * so thin lines are easy to click. Hits come before near hits, then the one closest to the viewer wins.
  * <p>
+ * {@link #pickNearest(BigVolumeBrowser, Point)} instead finds the skeleton nearest to a point on the screen, 
+ * however far: for "select the path nearest the cursor".
+ * <p>
  * Only skeletons in BVB's shape list count (not transient ones), visible and shown at the current timepoint, 
  * and parts hidden by their clipping are skipped.
  */
@@ -64,21 +67,51 @@ public class SkeletonPicker
 	{
 		if(canvasPoint == null)
 			return null;
-		final List< SkeletonShape > skeletons = new ArrayList<>();
-		for(final BasicShape sh : bvb.shapes)
-			if(sh instanceof SkeletonShape)
-				skeletons.add( ( SkeletonShape ) sh );
-		return pick( skeletons, canvasPoint.x, canvasPoint.y, new ViewerProjection( bvb ), bvb.bvvViewer.state().getCurrentTimepoint() );
+		return pick( skeletons( bvb ), canvasPoint.x, canvasPoint.y, new ViewerProjection( bvb ), bvb.bvvViewer.state().getCurrentTimepoint() );
 	}
 	
 	/** picks among skeletons at a screen point, with a given projection (the core of picking, without a viewer) **/
 	public SkeletonPick pick(final List< SkeletonShape > skeletons, final double x, final double y, final ScreenProjection projection, final int timePoint)
 	{
-		final Best best = new Best();
+		return pick( skeletons, x, y, projection, timePoint, new Best(), tolerance );
+	}
+	
+	/** 
+	 * the skeleton of BVB nearest to a canvas point on the screen, however far from it 
+	 * (the tolerance does not apply); null if no skeleton is shown 
+	 **/
+	public SkeletonPick pickNearest(final BigVolumeBrowser bvb, final Point canvasPoint)
+	{
+		if(canvasPoint == null)
+			return null;
+		return pickNearest( skeletons( bvb ), canvasPoint.x, canvasPoint.y, new ViewerProjection( bvb ), bvb.bvvViewer.state().getCurrentTimepoint() );
+	}
+	
+	/** 
+	 * the skeleton nearest to a screen point: a click on a drawn tube, line or sphere first, then the smallest gap 
+	 * between the point and the drawn outline, then the closest to the viewer 
+	 **/
+	public SkeletonPick pickNearest(final List< SkeletonShape > skeletons, final double x, final double y, final ScreenProjection projection, final int timePoint)
+	{
+		return pick( skeletons, x, y, projection, timePoint, new Nearest(), Double.POSITIVE_INFINITY );
+	}
+	
+	private SkeletonPick pick(final List< SkeletonShape > skeletons, final double x, final double y, final ScreenProjection projection, 
+			final int timePoint, final Best best, final double limit)
+	{
 		for(final SkeletonShape shape : skeletons)
 			if(isShown( shape, timePoint ))
-				new ShapeOnScreen( shape, projection, x, y ).pickInto( best );
+				new ShapeOnScreen( shape, projection, x, y, limit ).pickInto( best );
 		return best.pick;
+	}
+	
+	private static List< SkeletonShape > skeletons(final BigVolumeBrowser bvb)
+	{
+		final List< SkeletonShape > skeletons = new ArrayList<>();
+		for(final BasicShape sh : bvb.shapes)
+			if(sh instanceof SkeletonShape)
+				skeletons.add( ( SkeletonShape ) sh );
+		return skeletons;
 	}
 	
 	private static boolean isShown(final SkeletonShape shape, final int timePoint)
@@ -91,12 +124,34 @@ public class SkeletonPicker
 	{
 		SkeletonPick pick;
 		
-		void offer(final SkeletonPick p)
+		/** gap: pixels between the point and the drawn outline (0 on the shape) **/
+		void offer(final SkeletonPick p, final double gap)
 		{
 			if(pick == null || p.onShape && !pick.onShape)
 				pick = p;
 			else if(p.onShape == pick.onShape && (p.depth < pick.depth || p.depth == pick.depth && p.distance < pick.distance))
 				pick = p;
+		}
+	}
+	
+	/** keeps the nearest on the screen: hits first, then the smallest gap to the drawn outline, then closest to the viewer **/
+	private static class Nearest extends Best
+	{
+		double gap;
+		
+		@Override
+		void offer(final SkeletonPick p, final double g)
+		{
+			if(pick == null || p.onShape && !pick.onShape)
+			{
+				pick = p;
+				gap = g;
+			}
+			else if(p.onShape == pick.onShape && (g < gap || g == gap && p.depth < pick.depth))
+			{
+				pick = p;
+				gap = g;
+			}
 		}
 	}
 	
@@ -114,8 +169,12 @@ public class SkeletonPicker
 		final double lineHalfWidth, nodeScale;
 		final ClipRegion clip;
 		
-		ShapeOnScreen(final SkeletonShape shape, final ScreenProjection projection, final double cx, final double cy)
+		/** how far from the centre line a point still counts, pixels **/
+		final double limit;
+		
+		ShapeOnScreen(final SkeletonShape shape, final ScreenProjection projection, final double cx, final double cy, final double limit)
 		{
+			this.limit = limit;
 			this.shape = shape;
 			this.data = shape.getSkeletonData();
 			this.projection = projection;
@@ -176,12 +235,12 @@ public class SkeletonPicker
 			s = Math.min( Math.max( s, 0 ), 1 );
 			final double distance = Math.hypot( cx - ( p.sx[a] + s * abx ), cy - ( p.sy[a] + s * aby ) );
 			final double drawn = lines ? lineHalfWidth : lerp( p.radius[a], p.radius[b], s );
-			if(distance > Math.max( drawn, tolerance ))
+			if(distance > Math.max( drawn, limit ))
 				return;
 			final double [] world = new double[3];
 			for(int d = 0; d < 3; d++)
 				world[d] = lerp( p.world[a][d], p.world[b][d], s );
-			offer( best, br, s < 0.5 ? nodeA : nodeB, segment, s, world, distance, distance <= drawn, lerp( p.depth[a], p.depth[b], s ) );
+			offer( best, br, s < 0.5 ? nodeA : nodeB, segment, s, world, distance, drawn, lerp( p.depth[a], p.depth[b], s ) );
 		}
 		
 		/** a node sphere (shown nodes, or a single-node branch such as a soma) **/
@@ -191,13 +250,13 @@ public class SkeletonPicker
 				return;
 			final double distance = Math.hypot( cx - p.sx[i], cy - p.sy[i] );
 			final double drawn = p.radius[i] * (nodes ? nodeScale : 1.0);
-			if(distance > Math.max( drawn, tolerance ))
+			if(distance > Math.max( drawn, limit ))
 				return;
-			offer( best, br, i, -1, 0, p.world[i].clone(), distance, distance <= drawn, p.depth[i] );
+			offer( best, br, i, -1, 0, p.world[i].clone(), distance, drawn, p.depth[i] );
 		}
 		
 		private void offer(final Best best, final SkeletonData.Branch br, final int node, final int segment, final double fraction, 
-				final double [] world, final double distance, final boolean onShape, final double depth)
+				final double [] world, final double distance, final double drawn, final double depth)
 		{
 			if(clip.hidesWorld( world ))
 				return;
@@ -209,9 +268,9 @@ public class SkeletonPicker
 			pick.fraction = segment < 0 ? 0 : fraction;
 			System.arraycopy( world, 0, pick.world, 0, 3 );
 			pick.distance = distance;
-			pick.onShape = onShape;
+			pick.onShape = distance <= drawn;
 			pick.depth = depth;
-			best.offer( pick );
+			best.offer( pick, Math.max( 0, distance - drawn ) );
 		}
 		
 		private Projected project(final SkeletonData.Branch br)

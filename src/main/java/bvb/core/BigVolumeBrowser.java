@@ -767,6 +767,12 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		return skeletonPicker.pick( this, canvasPoint );
 	}
 	
+	/** the skeleton nearest to a canvas point on the screen, however far (see {@link SkeletonPicker#pickNearest}); null if none is shown **/
+	public SkeletonPick pickNearestSkeleton(final java.awt.Point canvasPoint)
+	{
+		return skeletonPicker.pickNearest( this, canvasPoint );
+	}
+	
 		/** number of resolution levels of a source (level 0 is full resolution) **/
 	public int getNumLevels(final BvvStackSource< ? > bvvSource)
 	{

@@ -161,6 +161,31 @@ public class SkeletonPickerTest
 	}
 	
 	@Test
+	public void nearestOnScreen()
+	{
+		final SkeletonShape t = tree( 0 );
+		// far from everything: the trunk (radius 4) is 26 px below, the branch (radius 2) 28 px to the left
+		final SkeletonPick far = picker.pickNearest( Arrays.asList( t ), 80, 30, ORTHO, 0 );
+		assertEquals( 1, far.branchId );
+		assertFalse( far.onShape );
+		assertEquals( 30, far.distance, 1e-9 );
+		final SkeletonPick left = picker.pickNearest( Arrays.asList( t ), 75, 50, ORTHO, 0 );
+		assertEquals( 2, left.branchId );
+		// the nearest on screen, not the one closest to the viewer: a tree in front, 20 px further away
+		final SkeletonShape front = tree( -10 );
+		final AffineTransform3D up = new AffineTransform3D();
+		up.translate( 0, -20, 0 );
+		front.setTransform( up );
+		assertSame( t, picker.pickNearest( Arrays.asList( front, t ), 30, 10, ORTHO, 0 ).shape );
+		// on drawn shapes, the one closest to the viewer, as for a click
+		final SkeletonShape over = tree( -10 );
+		assertSame( over, picker.pickNearest( Arrays.asList( t, over ), 30, 1, ORTHO, 0 ).shape );
+		// nothing shown
+		t.setVisible( false );
+		assertNull( picker.pickNearest( Arrays.asList( t ), 80, 30, ORTHO, 0 ) );
+	}
+	
+	@Test
 	public void hiddenClippedAndOtherTimepoint()
 	{
 		final SkeletonShape t = tree( 0 );
