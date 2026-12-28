@@ -111,6 +111,80 @@ class RayCaster< T extends RealType< T > >
 		}
 	}
 	
+	/**
+	 * The places along a ray where a click could land, for a pick near a given depth:
+	 * for maximum intensity every local maximum, for surface every entry into an opaque part,
+	 * for volumetric the one hit of {@link #cast}. 
+	 * @param worldRay {near end, far end} in world coordinates
+	 * @param out the candidates are added to it, near end first
+	 * @return the lowest value sampled along the ray, NaN if the ray finds nothing to sample
+	 */
+	double candidates(final double [][] worldRay, final List< RayHit > out)
+	{
+		if(render.type == RenderSettings.VOLUMETRIC)
+		{
+			final RayHit h = cast( worldRay );
+			if(h != null)
+				out.add( h );
+			return h == null ? Double.NaN : h.value;
+		}
+		final Samples s = samplesAlong( worldRay );
+		if(s == null)
+			return Double.NaN;
+		return render.type == RenderSettings.SURFACE ? opaqueEntries( s, out ) : localMaxima( s, out );
+	}
+	
+	/** local maxima of the samples (the first sample of a plateau); returns the lowest sample **/
+	private double localMaxima(final Samples s, final List< RayHit > out)
+	{
+		RayHit top = null;
+		double last = Double.NaN, lowest = Double.POSITIVE_INFINITY;
+		boolean falling = false;
+		while(s.next())
+		{
+			final double v = s.value;
+			lowest = Math.min( lowest, v );
+			if(falling)
+			{
+				if(v > last)
+				{
+					falling = false;
+					top = s.hit();
+				}
+			}
+			else if(top == null || v > top.value)
+			{
+				top = s.hit();
+			}
+			else if(v < top.value)
+			{
+				out.add( top );
+				top = null;
+				falling = true;
+			}
+			last = v;
+		}
+		if(top != null)
+			out.add( top );
+		return Double.isInfinite( lowest ) ? Double.NaN : lowest;
+	}
+	
+	/** the first sample of each opaque run; returns the lowest sample **/
+	private double opaqueEntries(final Samples s, final List< RayHit > out)
+	{
+		boolean inside = false;
+		double lowest = Double.POSITIVE_INFINITY;
+		while(s.next())
+		{
+			lowest = Math.min( lowest, s.value );
+			final boolean opaque = render.opacity( s.value ) > 0;
+			if(opaque && !inside)
+				out.add( s.hit() );
+			inside = opaque;
+		}
+		return Double.isInfinite( lowest ) ? Double.NaN : lowest;
+	}
+	
 	private RayHit brightest(final Samples s)
 	{
 		RayHit hit = null;

@@ -750,6 +750,17 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		return bvvSource == null ? volumePicker.pick( this, canvasPoint ) : volumePicker.pick( this, canvasPoint, bvvSource );
 	}
 	
+	/**
+	 * As {@link #pickVolume(java.awt.Point, BvvStackSource)}, but where the click crosses several bright structures 
+	 * it lands on the one nearest in depth to a point, for example the last node of a path being traced 
+	 * (see {@link VolumePicker}). Reads pixels: call it from a background thread.
+	 * @param near a point in world coordinates, or null for {@link #pickVolume(java.awt.Point, BvvStackSource)}
+	 */
+	public VolumePick pickVolume(final java.awt.Point canvasPoint, final BvvStackSource< ? > bvvSource, final double [] near)
+	{
+		return volumePicker.pick( this, canvasPoint, bvvSource, near );
+	}
+	
 	/** settings of {@link #pickSkeleton} (click tolerance) **/
 	public SkeletonPicker getSkeletonPicker()
 	{

@@ -179,6 +179,55 @@ public class VolumePickerTest
 		assertEquals( false, moved.hidesWorld( new double[] { 10, 12, 5 } ) );
 	}
 	
+	VolumePick pickNear(final List< double[][] > rays, final RenderSettings render, final double [] near)
+	{
+		return picker.pick( rays, img, identity, img, identity, render, ClipRegion.NO_CLIPPING, near );
+	}
+	
+	@Test
+	public void maxIntensityNearAPoint()
+	{
+		final List< double[][] > ray = rays( rayZ( 10, 12, false ) );
+		final RenderSettings mip = RenderSettings.maxIntensity();
+		// near the dimmer voxel's depth: the dimmer one, though the other is brighter
+		assertArrayEquals( new long[] { 10, 12, 5 }, pickNear( ray, mip, new double[] { 30, 30, 4 } ).voxel );
+		assertArrayEquals( new long[] { 10, 12, 15 }, pickNear( ray, mip, new double[] { 0, 0, 13 } ).voxel );
+		// no point: the brightest
+		assertArrayEquals( new long[] { 10, 12, 15 }, pickNear( ray, mip, null ).voxel );
+		// a maximum below half the brightest does not count, however near
+		set( 10, 12, 5, 100 );
+		assertArrayEquals( new long[] { 10, 12, 15 }, pickNear( ray, mip, new double[] { 10, 12, 5 } ).voxel );
+		// measured from the darkest sample: on a background of 90, 100 is not half way to 255
+		for(int z = 0; z < 20; z++)
+			if(z != 5 && z != 15)
+				set( 10, 12, z, 90 );
+		set( 10, 12, 5, 180 );
+		assertArrayEquals( new long[] { 10, 12, 5 }, pickNear( ray, mip, new double[] { 10, 12, 5 } ).voxel );
+		set( 10, 12, 5, 150 );
+		assertArrayEquals( new long[] { 10, 12, 15 }, pickNear( ray, mip, new double[] { 10, 12, 5 } ).voxel );
+	}
+	
+	@Test
+	public void nearAPointAcrossRays()
+	{
+		// the bright voxel is under the click, a dimmer one at the point's depth is under a neighbouring ray
+		set( 10, 12, 5, 0 );
+		set( 11, 12, 6, 180 );
+		final List< double[][] > r = rays( rayZ( 10, 12, false ), rayZ( 11, 12, false ) );
+		assertArrayEquals( new long[] { 10, 12, 15 }, pick( r, RenderSettings.maxIntensity() ).voxel );
+		assertArrayEquals( new long[] { 11, 12, 6 }, pickNear( r, RenderSettings.maxIntensity(), new double[] { 10, 12, 6 } ).voxel );
+	}
+	
+	@Test
+	public void surfaceNearAPoint()
+	{
+		// both voxels above the threshold: the front one, or the back one near its depth
+		final RenderSettings s = RenderSettings.surface( 150 );
+		final List< double[][] > ray = rays( rayZ( 10, 12, false ) );
+		assertArrayEquals( new long[] { 10, 12, 5 }, pickNear( ray, s, null ).voxel );
+		assertArrayEquals( new long[] { 10, 12, 15 }, pickNear( ray, s, new double[] { 10, 12, 14 } ).voxel );
+	}
+	
 	@Test
 	public void raySegments()
 	{

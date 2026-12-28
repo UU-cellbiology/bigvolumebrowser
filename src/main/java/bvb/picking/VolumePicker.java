@@ -53,10 +53,18 @@ import bvvpg.vistools.BvvStackSource;
  * <li><b>rays</b>: to make clicks forgiving, rays are cast through a square of (2 &times; {@link #getHalfWindow()} + 1)&sup2; 
  * pixels around the click;</li>
  * <li><b>cast</b>: each ray is walked through the volume in its own voxel space ({@link RayCaster});</li>
- * <li><b>choose</b>: for maximum intensity and volumetric the brightest of the rays' hits, for surface the closest one;</li>
+ * <li><b>choose</b>: for maximum intensity and volumetric the brightest of the rays' hits, for surface the closest one;
+ * or, when the pick is asked to land near a point (see below), the candidate nearest to that point's depth;</li>
  * <li><b>refine</b>: volumetric and surface picks move to the brightest voxel within {@link #getRefineRadius()} 
  * ({@link LocalMaximum}), so a click snaps onto the centre of a bright structure.</li>
  * </ol>
+ * <b>Near a point.</b> In dense data a ray can cross several structures, and the brightest one may lie far 
+ * in depth from the one the user means. Given a point (for example the last node of a path being traced), 
+ * {@link #pick(BigVolumeBrowser, Point, BvvStackSource, double[])} lands on the candidate nearest to 
+ * that point's depth: for maximum intensity, among the local maxima along the rays at least 
+ * {@link #PEAK_FRACTION} as bright as the brightest one (measured from the darkest sample); for surface, 
+ * among the points where the rays enter it; volumetric keeps its single hit per ray.
+ * <p>
  * Each source is searched in its own voxel space (calibration, mipmap transform, BVB's Transform card),
  * so volumes with different voxel sizes and positions can be picked in one viewer. For big data the rays
  * can walk a coarser resolution level ({@link #setLevel(int)}); the pick is then refined at full resolution.
@@ -71,6 +79,10 @@ public class VolumePicker
 	
 	/** largest size, voxels, of the level searched with {@link #LEVEL_FAST} **/
 	public static final long FAST_MAX_SIZE = 512;
+	
+	/** for a pick near a point, with maximum intensity: how bright a local maximum must be to count, 
+	 * as a fraction of the brightest one under the click (from the darkest sample) **/
+	public static final double PEAK_FRACTION = 0.5;
 	
 	private int halfWindow = 5;
 	
@@ -112,7 +124,38 @@ public class VolumePicker
 	 */
 	public VolumePick pick(final BigVolumeBrowser bvb, final Point canvasPoint, final BvvStackSource< ? > bvvSource)
 	{
-		return pickSource( bvb, rays( bvb, canvasPoint ), bvvSource, bvb.bvvViewer.state().getCurrentTimepoint() );
+		return pick( bvb, canvasPoint, bvvSource, null );
+	}
+	
+	/**
+	 * As {@link #pick(BigVolumeBrowser, Point, BvvStackSource)}, landing on the candidate nearest in depth to a point
+	 * (see the class description); with {@code near} null, the usual pick.
+	 * @param bvvSource the source, or null for all candidate volumes (then the pick nearest to the point's depth)
+	 * @param near a point in world coordinates, or null
+	 */
+	public VolumePick pick(final BigVolumeBrowser bvb, final Point canvasPoint, final BvvStackSource< ? > bvvSource, final double [] near)
+	{
+		final List< double[][] > rays = rays( bvb, canvasPoint );
+		final int t = bvb.bvvViewer.state().getCurrentTimepoint();
+		if(bvvSource != null)
+			return pickSource( bvb, rays, bvvSource, t, near );
+		VolumePick best = null;
+		for(final BvvStackSource< ? > src : candidates( bvb ))
+		{
+			final VolumePick p = pickSource( bvb, rays, src, t, near );
+			if(p != null && (best == null || closer( p, best, rays, near )))
+				best = p;
+		}
+		return best;
+	}
+	
+	/** closer to the viewer, or (given a point) closer to its depth **/
+	private static boolean closer(final VolumePick p, final VolumePick best, final List< double[][] > rays, final double [] near)
+	{
+		if(near == null)
+			return p.depth < best.depth;
+		final double nearDepth = depthAlong( rays.get( 0 ), near );
+		return Math.abs( p.depth - nearDepth ) < Math.abs( best.depth - nearDepth );
 	}
 	
 	/**
@@ -122,16 +165,7 @@ public class VolumePicker
 	 */
 	public VolumePick pick(final BigVolumeBrowser bvb, final Point canvasPoint)
 	{
-		final List< double[][] > rays = rays( bvb, canvasPoint );
-		final int t = bvb.bvvViewer.state().getCurrentTimepoint();
-		VolumePick closest = null;
-		for(final BvvStackSource< ? > src : candidates( bvb ))
-		{
-			final VolumePick p = pickSource( bvb, rays, src, t );
-			if(p != null && (closest == null || p.depth < closest.depth))
-				closest = p;
-		}
-		return closest;
+		return pick( bvb, canvasPoint, null, null );
 	}
 	
 	/** the visible volumes a click can land on: the selected ones with {@link #isSelectedOnly()} (if any), otherwise all **/
@@ -168,7 +202,7 @@ public class VolumePicker
 	}
 
 	@SuppressWarnings( { "rawtypes", "unchecked" } )
-	private VolumePick pickSource(final BigVolumeBrowser bvb, final List< double[][] > rays, final BvvStackSource< ? > bvvSource, final int timePoint)
+	private VolumePick pickSource(final BigVolumeBrowser bvb, final List< double[][] > rays, final BvvStackSource< ? > bvvSource, final int timePoint, final double [] near)
 	{
 		final Source< ? > src = bvb.getSpimSource( bvvSource );
 		if(rays == null || !src.isPresent( timePoint ) || !( src.getType() instanceof RealType ))
@@ -177,7 +211,7 @@ public class VolumePicker
 		final VolumePick p = pick( rays, 
 				( RandomAccessibleInterval ) src.getSource( timePoint, searchLevel ), bvb.getSourceTransform( bvvSource, timePoint, searchLevel ),
 				( RandomAccessibleInterval ) src.getSource( timePoint, 0 ), bvb.getSourceTransform( bvvSource, timePoint, 0 ), 
-				RenderSettings.of( bvvSource ), ClipRegion.of( bvvSource ) );
+				RenderSettings.of( bvvSource ), ClipRegion.of( bvvSource ), near );
 		if(p != null)
 		{
 			p.source = bvvSource;
@@ -218,7 +252,22 @@ public class VolumePicker
 			final RandomAccessibleInterval< S > full, final AffineTransform3D fullToWorld, 
 			final RenderSettings render, final ClipRegion clip)
 	{
-		final RayCaster.RayHit hit = castAndChoose( rays, new RayCaster<>( search, searchToWorld, render, clip ), render );
+		return pick( rays, search, searchToWorld, full, fullToWorld, render, clip, null );
+	}
+	
+	/**
+	 * As {@link #pick(List, RandomAccessibleInterval, AffineTransform3D, RandomAccessibleInterval, AffineTransform3D, RenderSettings, ClipRegion)},
+	 * landing on the candidate nearest in depth to a point (see the class description).
+	 * @param near a point in world coordinates, or null for the usual pick
+	 */
+	public < T extends RealType< T >, S extends RealType< S > > VolumePick pick(final List< double[][] > rays, 
+			final RandomAccessibleInterval< T > search, final AffineTransform3D searchToWorld,
+			final RandomAccessibleInterval< S > full, final AffineTransform3D fullToWorld, 
+			final RenderSettings render, final ClipRegion clip, final double [] near)
+	{
+		final RayCaster< T > caster = new RayCaster<>( search, searchToWorld, render, clip );
+		final RayCaster.RayHit hit = near == null ? castAndChoose( rays, caster, render ) 
+				: chooseNear( rays, caster, render, searchToWorld, depthAlong( rays.get( 0 ), near ) );
 		if(hit == null)
 			return null;
 		
@@ -244,6 +293,43 @@ public class VolumePicker
 			final RayCaster.RayHit h = caster.cast( ray );
 			if(h != null && (best == null || isBetter( h, best, render )))
 				best = h;
+		}
+		return best;
+	}
+	
+	/** the candidates of all rays (bright enough, for maximum intensity), the one nearest to a depth; the brighter one if two are as near **/
+	private static RayCaster.RayHit chooseNear(final List< double[][] > rays, final RayCaster< ? > caster, final RenderSettings render, 
+			final AffineTransform3D searchToWorld, final double nearDepth)
+	{
+		final List< RayCaster.RayHit > all = new ArrayList<>();
+		double darkest = Double.POSITIVE_INFINITY;
+		for(final double[][] ray : rays)
+		{
+			final double low = caster.candidates( ray, all );
+			if(!Double.isNaN( low ))
+				darkest = Math.min( darkest, low );
+		}
+		if(all.isEmpty())
+			return null;
+		double brightest = Double.NEGATIVE_INFINITY;
+		for(final RayCaster.RayHit h : all)
+			brightest = Math.max( brightest, h.value );
+		final double minValue = render.type == RenderSettings.MAX_INTENSITY 
+				? darkest + PEAK_FRACTION * ( brightest - darkest ) : Double.NEGATIVE_INFINITY;
+		RayCaster.RayHit best = null;
+		double bestGap = Double.MAX_VALUE;
+		final double [] world = new double[3];
+		for(final RayCaster.RayHit h : all)
+		{
+			if(h.value < minValue)
+				continue;
+			searchToWorld.apply( new double[] { h.voxel[0], h.voxel[1], h.voxel[2] }, world );
+			final double gap = Math.abs( depthAlong( rays.get( 0 ), world ) - nearDepth );
+			if(best == null || gap < bestGap || (gap == bestGap && h.value > best.value))
+			{
+				best = h;
+				bestGap = gap;
+			}
 		}
 		return best;
 	}
