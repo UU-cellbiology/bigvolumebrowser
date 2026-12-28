@@ -1,6 +1,6 @@
 # SNT ↔ BVB integration: plan and status
 
-Updated 28 Dec 2026 (Phases 1, 2, 3b and 4 done on the BVB side, Phase 3 mostly done; in a local SNT fork, Phase 5a done (SNT shows its image or streamed data, paths and bookmarks in BVB and keeps them in sync, timepoints linked both ways) and Phase 5b nearly done (tracing, branching, extending and selecting paths by clicking in BVB, with SNT's keys (Z, Ctrl+Z, Enter, Esc, G, Space) and a right-click menu, from an SNT card laid out like SNT's BVV card; a scripted session on bigger images found five things, now fixed; left: a session by hand)). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
+Updated 28 Dec 2026 (Phases 1, 2, 3b and 4 done on the BVB side, Phase 3 mostly done; in a local SNT fork, Phase 5a done (SNT shows its image or streamed data, paths and bookmarks in BVB and keeps them in sync, timepoints linked both ways) and Phase 5b nearly done (tracing, branching, extending and selecting paths by clicking in BVB, with SNT's keys (Z, Ctrl+Z, Enter, Esc, G, Space) and a right-click menu, from an SNT card laid out like SNT's BVV card; a scripted session on bigger images found five things, now fixed; left: a session by hand); Phase 5c started: BVB as a viewer type of SNT's Big Data loader, an `AbstractBigViewer` of its own). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
 
 Commits on the branch so far:
 
@@ -41,6 +41,7 @@ Commits on the branch so far:
 | `16590bd` | Skeleton pick reports the segment hit and how far along it (for branching between nodes) |
 | `a813c17` | Pick the skeleton nearest to a point on the screen (for SNT's G key) |
 | `f2cd01d` | Pick the structure nearest in depth to a point (for clicks that continue a path) |
+| `a34b2d2` | Count one timepoint for sources present at every timepoint (TIFF in SNT's stream mode hung BVB) |
 | `804a5c8`, `967f0f3`, `f2710ef`, `993492f`, `0af57e0`, `d76da5a`, `28706ba`, `aaa5059`, `74a4f3b`, `9ab8bec`, `b5b1f95` | Plan updates (Phase 5b: extending, selecting, keys, right-click menu; BVB's click options left to Tiago) |
 
 Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, not pushed):
@@ -65,6 +66,7 @@ Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegrat
 | `ab5c2f67` | Enter, Esc and G keys (needs BVB `a813c17`) |
 | `314fcb8e` | Right-click menu in BVB |
 | `6512dab0` | Fixes from a scripted session on bigger images (needs BVB `f2cd01d`) |
+| `75f4b993` | BVB as a viewer type of the Big Data loader (`BvbStreamViewer`, `BvbAnnotations`); no zoom onto the first finished path (needs BVB `a34b2d2`) |
 
 Related release: bvv-playground 0.6.6 (its range slider called a FlatLaf method whose signature changed in 3.8).
 
@@ -319,6 +321,23 @@ Remaining from the original outline:
 
 **Done when:** a full interactive-tracing session (start a path, follow a neurite, fork, finish, recolour by a metric) works in BVB as it does in SNT's current BVV viewer. **Mostly:** start, follow, fork and finish are tested on `OP_1` (49 paths) by clicks sent to BVB's canvas; recolouring by a metric goes through the same colour sync as path colours (Phase 5a) but has not been tried, and no session has been done by hand on a bigger image yet.
 
+## Phase 5c: BVB as SNT's stream viewer (SNT side)
+
+🟡 Works in the SNT fork (28 Dec 2026, SNT `75f4b993`, BVB `a34b2d2`), scripted sessions only. Asked by the user: SNT's Big Data loader (the "SNT Stream" dialog) offered only BDV and BVV as viewer types. Until now BVB in stream mode only mirrored the BVV or BDV viewer's sources (Open BVB in the 3D tab), so a second 3D window was needed.
+
+| Item | Status | Notes |
+|---|---|---|
+| `BvbStreamViewer` (SNT) | ✅ | New class in `sc.fiji.snt.viewer`, `extends AbstractBigViewer` like `Bvv` and `Bdv`, so every part of SNT that asks for the stream viewer (`getActiveBigViewer()`: Bookmark Manager, seeds, notes, the 3D tab, ...) gets BVB. It wraps a `Bvb`, which does the work as when BVB is opened from the 3D tab: data, paths (skeletons), bookmarks and seeds (spots), tracing (`BvbTracer`). Shows a dataset (`AbstractSpimData`, BVB's own loader, cached once), N5/OME-Zarr sources (shared), or a plain `ImgPlus` (one source per channel with its calibration, wrapped, not copied); also `open(path)` with BVB's reader. The abstract methods are mapped to BVB's window, panel, state, converter setups and key bindings. |
+| `BvbAnnotations` (SNT) | ✅ | `AbstractBigViewer.AnnotationOverlay` on BVB spots: one spot layer per owner (Bookmark Manager → "SNT bookmarks", seed overlay → "SNT SeedOverlayBigViewerHandler", ...). Radii in world units. No `hitTest` (returns -1). |
+| SNTUI | ✅ | `setBvbStream(viewer)` tethers it as `setBvv`/`setBdv` do: active viewer, seed overlay bridge, Bookmarks tab, title "SNT Stream (BVB)", closing the window asks to quit SNT (stream mode), dialogs arranged once. Its `Bvb` becomes the 3D tab's (`bvbSNT`), so Open BVB brings the same window to the front and Sync works. Called again after a BVB restart (new window; `Bvb.setRestartListener`). Also in `getActiveBigViewer`, `getOpenBigViewers`, the pause lock, `closeBigViewers` and disposal. |
+| Big Data loader | ✅ | Third viewer type "BigVolumeBrowser (BVB): 3D rendering", with or without tracing; asks to enable the BVB integration if it is off. Sources resolved as for BVV (same GPU limits); N5/Zarr made cell-backed with a synthetic pyramid as for BVV. Scripts: `BigDataLoaderCmd.openInBvb(image, tracings, withTracer)`. |
+| Window closing | ✅ | bvv-playground's frame stops rendering as soon as it is asked to close, even if SNT then cancels; `handOverWindowClosing()` removes only that listener (BVB's own stay) and sets do-nothing-on-close, as SNTUI does for BVV. |
+| Display range | ✅ | Each volume starts at its 1st to 99.9th percentile, sampled at the finest level of at most 8 M voxels. SNT's auto-brightness (the plane through the view, or the 99th percentile) is mostly background in 3D: the data looked saturated and hid the paths. On Ko_4 the 99.9th percentile is 209 at level 4, 297 at level 3 (used), about 400 at levels 0–2 (too slow to sample on opening, 11–250 s). Ranges are set through `BvvStackSource.setDisplayRange`, as BVB does: only then does bvv-playground move the opacity (alpha) range with it. Set on the converter setup alone, the alpha range stayed 0–65535 and the volume was invisible. SNT's auto-brightness buttons do the same after their own computation. Clicks are not affected: in maximum intensity mode BVB's picking uses only the sampled intensities (the alpha range matters only for surface and volumetric picking), and the volume clicks landed on the same points whatever the range. |
+| Tested | ✅ (28 Dec 2026) | The scripted session of Phase 5b through the loader with BVB as the viewer. **Ko_4** (BDV HDF5 → SpimData): tethered, title, close handling, one BVB window after Open BVB, two bookmarks as spots, main path 155.9 µm and 94% within 1 µm of its BigTrace trace (as with BVV), branch on its parent, extend, Esc, colours by length and Z; segments median 1.0 s. **KO_01 crop** (TIFF → `ImgPlus`): calibration 0.108 × 0.108 × 0.26 µm, the same steps work; segments median 2.2 s (A* in stream mode on SNT's `ImgPlus`, not compared with BVV yet). The earlier route (BVV streams, Open BVB mirrors it) rechecked after the `Bvb` refactor. |
+| Found in testing | ✅ fixed (SNT `75f4b993`) | The branch of the scripted session came out different between identical runs (555 or 525 nodes). Cause: `Bvb` added the first tree with BVB's "focus on it", so finishing the first path started a zoom animation, and the Alt+click right after it landed wherever the animation was (the main path moved 29 px on the screen within 0.4 s). A user would see the view jump when finishing their first path, in the 3D tab's BVB too. Now `Bvb` zooms onto paths only when BVB shows no volume. Three runs after the fix (two with BVB as the stream viewer, one with BVV): the same branch each time (531 nodes, 83.2 µm), and a skeleton pick at the fork point stays on the same node from Enter on. |
+| Not available yet | ⬜ | SNT's secondary layer (BVB cannot remove an image it shows, so it could not be replaced); saving and loading viewer settings (BVB saves its own scene); the path offset; SNT's own context menu and Edit Mode (BVB has `BvbMenu`); markers picked by their screen position; a snapshot read back from the GL canvas (it paints the component); the pause lock (`setTracingLockedByPause` needs an `AbstractTracer`). |
+| Still to do | ⬜ | A session by hand; then commit. |
+
 ## Phase 6: integration and polish
 
 🟡 Keyframe animation of skeleton properties is done (Phase 1 scene work: the `skel_` properties are registered and interpolated, including render mode, line width and node settings).
@@ -329,6 +348,7 @@ Remaining from the original outline:
 
 ## Fixes found on the way (not part of the plan)
 
+- Counting the timepoints of a source looped forever when the source is present at any timepoint (`RandomAccessibleIntervalSource` of a 3D image): `SourcesToSpimDataBvv` hung BVB's Swing thread when a TIFF was shown in stream mode, and the bounding-box helpers in `Misc` would too. Now `Misc.getNumTimePoints` counts such a source as one timepoint, with a test (`MiscTest`) (`a34b2d2`).
 - glTF and WRL import: the "group meshes" choice was saved under a doubled key and never remembered (`0834a9e`).
 - `VisSpots`: GPU buffers were never freed (also for spots shapes), and changing spot colours after the first upload wrote them to the wrong attribute (`26d1638`).
 - Overlay texts ("Drop files here...", "Loading…") were added to the viewer from non-Swing threads (startup, glTF and WRL loading), which could throw `ConcurrentModificationException` while painting. Now `bvb.showOverlayText` adds them on the Swing thread (`3548f5a`). A sturdier fix would be a `CopyOnWriteArrayList` for the overlay list in bvv-playground.
@@ -342,7 +362,7 @@ Remaining from the original outline:
 
 Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor); Phase 4 (click ray, volume picking in all render types and clip modes, skeleton picking; the "Click in 3D" card, hidden for now). In the SNT fork: Phase 5a (the `Bvb` viewer: SNT's image or streamed data, paths, bookmarks and script annotations, timepoints linked both ways, SNT's display options, the 3D tab row) and most of Phase 5b (trace, branch anywhere on a path, continue extending, finish, undo and discard by clicking in BVB; select paths with tracing off; Z / Ctrl+Z, Enter, Esc, G and Space as in SNT; a right-click menu).
 
-1. **Finish Phase 5b**: trace by hand on the same images (the scripted session's findings are fixed).
+1. **Finish Phase 5b and 5c**: trace by hand on the same images (the scripted session's findings are fixed), also with BVB as the stream viewer (Big Data loader, viewer type BVB).
 2. **Share with Tiago**: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, agree on a BVB release for SNT to pin, and ask about the open points below (especially `BvbTracer` vs refactoring `AbstractTracer`).
 3. **MouseLight reconstructions test** (Phase 0): the long-range axon and ~100-tree scene, standalone and through SNT's viewer (see the Phase 0 row for what to measure). Answers whether whole-skeleton rebuilds and tube end caps are fast enough.
 4. **SNT data locked in BVB** (Phase 4 row): host-owned flag, Transform and Remove disabled, SNT's icon in the data tree.
@@ -353,6 +373,7 @@ Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, th
 
 ## Open points to raise with Tiago
 
+- **BVB as a stream viewer** (Phase 5c, `BvbStreamViewer`): it extends `AbstractBigViewer` and wraps a `Bvb`, so BVB can be chosen in the Big Data loader. Questions: (1) Is extending `AbstractBigViewer` the way Tiago wants, given that much of that class assumes a 2D-overlay viewer (path overlay, `AbstractTracer`, Edit Mode, context menu), which BVB does in its own way? An interface for "the stream viewer" (what SNT asks of `getActiveBigViewer()`) would be lighter, but touches about 40 call sites. (2) SNTUI has one field per viewer type (`bvvSNT`, `bdvSNT`, now `bvbStreamSNT`); a list of tethered viewers might be simpler. (3) The secondary layer, viewer settings, the path offset, Edit Mode and the pause lock are not done in BVB (see Phase 5c). Which matter? (4) SNT's auto-brightness samples the plane through the view (BDV's way) or the 99th percentile: in 3D both look saturated, and BVV's own range was 10–90 on Ko_4 (paths about 370). BVB starts at the 99.9th percentile instead. Should SNT's BVV do the same? (5) In stream mode SNT's image statistics are 0–0 (`snt.getStats()`), with BVV too: does A* then use a flat cost? Segments on a TIFF in stream mode took a median 2.2 s, against 0.3 s in image mode.
 - SNT writes branch points as `startx/starty/startz`, but its reader (and DTD) expect `startsx/startsy/startsz`, so SNT falls back to `startsindex` on load. BVB reads both.
 - Is a whole-skeleton replace on every sync fast enough for SNT, or do we need per-branch edits soon? Phase 5a was only tried with 49 paths; colour-only changes (selection) already skip the rebuild.
 - Data loading: as built in Phase 5a, SNT keeps its own loading (`BigDataUtils`) and passes its image or sources to BVB; `bvb.openData` is only used by `Bvb.showImage(path)`. Does that suit Tiago? And should SNT block BVB's Transform card while tracing (a moved volume does not move its skeletons)?
