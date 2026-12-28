@@ -1,6 +1,6 @@
 # SNT ↔ BVB integration: plan and status
 
-Updated 28 Dec 2026 (Phases 1, 2, 3b and 4 done on the BVB side, Phase 3 mostly done; in a local SNT fork, Phase 5a done (SNT shows its image or streamed data, paths and bookmarks in BVB and keeps them in sync, timepoints linked both ways) and Phase 5b nearly done (tracing, branching, extending and selecting paths by clicking in BVB, with SNT's keys, from an SNT card laid out like SNT's BVV card; left: BVB's click options in that card)). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
+Updated 28 Dec 2026 (Phases 1, 2, 3b and 4 done on the BVB side, Phase 3 mostly done; in a local SNT fork, Phase 5a done (SNT shows its image or streamed data, paths and bookmarks in BVB and keeps them in sync, timepoints linked both ways) and Phase 5b nearly done (tracing, branching, extending and selecting paths by clicking in BVB, with SNT's keys, from an SNT card laid out like SNT's BVV card; left: a tracing session on a bigger image)). Based on the 24 Nov 2026 draft, with Tiago's answers and the work on branch `SNTintegration` (local, not pushed).
 
 Commits on the branch so far:
 
@@ -284,7 +284,7 @@ Compared with SNT's BVV viewer, which uses maximum intensity only: it picks the 
 
 ## Phase 5b: interactive tracing in the BVB viewer (SNT side, after picking)
 
-🟡 Nearly done in the SNT fork (first version `a417ea92`, then branching between nodes, extending, selecting and keys up to `de8c3412`, 28 Dec 2026): `sc.fiji.snt.viewer.BvbTracer` (about 700 lines), shown in SNT's "SNT" card in BVB. Left: BVB's click options in that card, and a real tracing session on a bigger image.
+🟡 Nearly done in the SNT fork (first version `a417ea92`, then branching between nodes, extending, selecting and keys up to `de8c3412`, 28 Dec 2026): `sc.fiji.snt.viewer.BvbTracer` (about 700 lines), shown in SNT's "SNT" card in BVB. Left: a real tracing session on a bigger image.
 
 | Item | Status | Notes |
 |---|---|---|
@@ -296,7 +296,7 @@ Compared with SNT's BVV viewer, which uses maximum intensity only: it picks the 
 | Path in progress | ✅ | A thin cyan transient skeleton (radius one voxel: traced segments have no radii, and BVB's automatic radius made a long manual segment a fat tube; fixed 27 Dec 2026, SNT `fb4c85fe`), updated after each segment, undo and discard. BVB restarts are blocked while it exists (`getRestartBlockReason`). |
 | Tested | ✅ | OP_1 in SNT, clicks sent to BVB's canvas: two clicks on path 3's ends gave a 7-node A* path (new tree, "Arbor 2" in BVB's data tree); Alt+click on path 11 then a click gave a branch whose parent is path 11; discard cleared the path in progress. |
 | Keys | ✅ | As SNT's image canvas and BVV viewer: **Z** and **Ctrl+Z** (Cmd+Z on macOS) undo the last segment. With BVB opened from SNT, Ctrl+Z no longer rotates the view about its Z axis (BVB's own key; the Transform card still rotates, and Ctrl+X/Ctrl+Y are unchanged); plain Z still also picks the axis of the arrow keys. Decided with the user 28 Dec 2026. **Space** tapped toggles between "No tracing" and the last tracing mode, held (over 200 ms, as BVV) pauses tracing until released; neither discards the path in progress, so clicks select paths meanwhile and tracing goes on after. The hand button still discards it. Installed in BVB's key bindings (`bvb.getKeybindings()`, id "snt"), removed on detach; ignored while a text field has the focus. Tested (27 Dec 2026, SNT `e99d41a4`): tap on/off, Z, Ctrl+Z (rotates, no undo), select while off and while held, key repeat during a hold, the last mode (interactive) coming back. Ctrl+Z tested 28 Dec 2026 (SNT `de8c3412`): undoes, never rotates (also with no path in progress), Ctrl+X still rotates. Not tested: typing in a card's text field. |
-| Still to do | ⬜ | The Click in 3D options (now BVB's defaults: closest volume, 11 px, snap 3 voxels) in SNT's card or a call to `showClickIn3DCard`. Optional, as SNT's BVV viewer has them: Enter / Esc to finish or discard, G keys to select the path nearest the cursor, a right-click menu. |
+| Still to do | ⬜ | A real tracing session on a bigger image, in image and stream mode. Optional, as SNT's BVV viewer has them: Enter / Esc to finish or discard, G keys to select the path nearest the cursor, a right-click menu. |
 
 Remaining from the original outline:
 
@@ -331,7 +331,7 @@ Remaining from the original outline:
 
 Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor); Phase 4 (click ray, volume picking in all render types and clip modes, skeleton picking; the "Click in 3D" card, hidden for now). In the SNT fork: Phase 5a (the `Bvb` viewer: SNT's image or streamed data, paths, bookmarks and script annotations, timepoints linked both ways, SNT's display options, the 3D tab row) and most of Phase 5b (trace, branch anywhere on a path, continue extending, finish, undo and discard by clicking in BVB; select paths with tracing off; Z / Ctrl+Z and Space as in SNT).
 
-1. **Finish Phase 5b** (the "Still to do" row): the Click in 3D options from SNT's card. Then try a real tracing session on a bigger image, in both image and stream mode.
+1. **Finish Phase 5b**: try a real tracing session on a bigger image, in both image and stream mode.
 2. **Share with Tiago**: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, agree on a BVB release for SNT to pin, and ask about the open points below (especially `BvbTracer` vs refactoring `AbstractTracer`).
 3. **MouseLight reconstructions test** (Phase 0): the long-range axon and ~100-tree scene, standalone and through SNT's viewer (see the Phase 0 row for what to measure). Answers whether whole-skeleton rebuilds and tube end caps are fast enough.
 4. **SNT data locked in BVB** (Phase 4 row): host-owned flag, Transform and Remove disabled, SNT's icon in the data tree.
@@ -357,4 +357,4 @@ Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, th
 - "Only selected paths": BVB respects it, like SNT's canvas and the legacy 3D viewer, but SNT's BVV viewer does not. Intended?
 - Default bookmark sphere radius in BVB is five times the smallest voxel size (bookmarks without a size). Should it follow SNT's marker size setting instead?
 - Tracing in BVB is a new class, `BvbTracer` (about 700 lines), rather than a reuse of `AbstractTracer` (which needs `Bvv` overlay types; the outline proposed interfaces for them). It repeats the click → segment → finish logic, and now also forks at a point on a segment, "continue extending" and the Space tap and hold, but not yet live plausibility checks, Enter/Esc to finish or discard, the G keys to select, or a context menu. Does Tiago prefer the refactor, so both viewers share one tracer?
-- Click position: SNT's BVV viewer searches maximum intensity only, near the focal plane first, coarse to fine within 100 ms, with a minimum peak significance. BVB picks as the volume is rendered (maximum intensity, volumetric or surface, with clipping), the volume closest to the viewer, and snaps to the brightest voxel within 3 voxels. Which should SNT use in BVB, and should the BVB options (area, snap, speed) sit in SNT's card?
+- Click position: SNT's BVV viewer searches maximum intensity only, near the focal plane first, coarse to fine within 100 ms, with a minimum peak significance. BVB picks as the volume is rendered (maximum intensity, volumetric or surface, with clipping), the volume closest to the viewer, and snaps to the brightest voxel within 3 voxels. Which should SNT use in BVB, and should the BVB options (area, snap, speed) sit in SNT's card? For now SNT's clicks use BVB's defaults (11 px area, snap within 3 voxels, precise), and BVB's "Click in 3D" card stays BVB's own, hidden (decided with Eugene 28 Dec 2026).
