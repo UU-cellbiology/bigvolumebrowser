@@ -40,7 +40,7 @@ Commits on the branch so far:
 | `91d929e` | Skeleton properties panel narrows like the Mesh panel |
 | `16590bd` | Skeleton pick reports the segment hit and how far along it (for branching between nodes) |
 | `a813c17` | Pick the skeleton nearest to a point on the screen (for SNT's G key) |
-| `804a5c8`, `967f0f3`, `f2710ef`, `993492f`, `0af57e0` | Plan updates (Phase 5b: extending, selecting, keys) |
+| `804a5c8`, `967f0f3`, `f2710ef`, `993492f`, `0af57e0`, `d76da5a`, `28706ba`, `aaa5059` | Plan updates (Phase 5b: extending, selecting, keys; BVB's click options left to Tiago) |
 
 Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, not pushed):
 
@@ -286,7 +286,7 @@ Compared with SNT's BVV viewer, which uses maximum intensity only: it picks the 
 
 ## Phase 5b: interactive tracing in the BVB viewer (SNT side, after picking)
 
-🟡 Nearly done in the SNT fork (first version `a417ea92`, then branching between nodes, extending, selecting and keys up to `de8c3412`, 28 Dec 2026): `sc.fiji.snt.viewer.BvbTracer` (about 700 lines), shown in SNT's "SNT" card in BVB. Left: a real tracing session on a bigger image.
+🟡 Nearly done in the SNT fork (first version `a417ea92`, then branching between nodes, extending, selecting and keys up to `ab5c2f67`, 28 Dec 2026): `sc.fiji.snt.viewer.BvbTracer` (about 820 lines), shown in SNT's "SNT" card in BVB. Left: a real tracing session on a bigger image.
 
 | Item | Status | Notes |
 |---|---|---|
@@ -331,7 +331,7 @@ Remaining from the original outline:
 
 ## Suggested next steps
 
-Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor); Phase 4 (click ray, volume picking in all render types and clip modes, skeleton picking; the "Click in 3D" card, hidden for now). In the SNT fork: Phase 5a (the `Bvb` viewer: SNT's image or streamed data, paths, bookmarks and script annotations, timepoints linked both ways, SNT's display options, the 3D tab row) and most of Phase 5b (trace, branch anywhere on a path, continue extending, finish, undo and discard by clicking in BVB; select paths with tracing off; Z / Ctrl+Z and Space as in SNT).
+Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, the Import traces button, skeletons in scenes and animations); Phase 2 (tubes, centre lines, node spheres, the Skeleton properties tab); Phase 3 (thread-safe add/replace/remove, close notification, transient skeleton, colour-only recolour, `BVBHost` hook with timepoint and view events and the restart block); Phase 3b (`openData` and the pixel accessor); Phase 4 (click ray, volume picking in all render types and clip modes, skeleton picking; the "Click in 3D" card, hidden for now). In the SNT fork: Phase 5a (the `Bvb` viewer: SNT's image or streamed data, paths, bookmarks and script annotations, timepoints linked both ways, SNT's display options, the 3D tab row) and most of Phase 5b (trace, branch anywhere on a path, continue extending, finish, undo and discard by clicking in BVB; select paths with tracing off; Z / Ctrl+Z, Enter, Esc, G and Space as in SNT).
 
 1. **Finish Phase 5b**: try a real tracing session on a bigger image, in both image and stream mode.
 2. **Share with Tiago**: push the fork branch, offer the Eclipse fix (`32a40b4a`) on its own, agree on a BVB release for SNT to pin, and ask about the open points below (especially `BvbTracer` vs refactoring `AbstractTracer`).
@@ -358,6 +358,6 @@ Done so far on the BVB side: Phase 1 (SWC, SNT `.traces` and BigTrace import, th
 - SNT API changes in the fork, to approve: `BookmarkManager.Marker`, `getMarkers()` and `add/removeChangeListener` (its `Bookmark` class is package-private); BVB synced from `updateTracingViewers` as well as `updateNonTracingViewers` (selections and display options only come through the first).
 - "Only selected paths": BVB respects it, like SNT's canvas and the legacy 3D viewer, but SNT's BVV viewer does not. Intended?
 - Default bookmark sphere radius in BVB is five times the smallest voxel size (bookmarks without a size). Should it follow SNT's marker size setting instead?
-- Tracing in BVB is a new class, `BvbTracer` (about 700 lines), rather than a reuse of `AbstractTracer` (which needs `Bvv` overlay types; the outline proposed interfaces for them). It repeats the click → segment → finish logic, and now also forks at a point on a segment, "continue extending", Enter/Esc, the G keys and the Space tap and hold, but not yet live plausibility checks or a context menu. Does Tiago prefer the refactor, so both viewers share one tracer?
+- Tracing in BVB is a new class, `BvbTracer` (about 820 lines), rather than a reuse of `AbstractTracer` (which needs `Bvv` overlay types; the outline proposed interfaces for them). It repeats the click → segment → finish logic, and now also forks at a point on a segment, "continue extending", Enter/Esc, the G keys and the Space tap and hold, but not yet live plausibility checks or a context menu. Does Tiago prefer the refactor, so both viewers share one tracer?
 - Selection order: `snt.deselectLastPath()` (Alt+G) relies on `SNT.selectionOrder`, but when the Path Manager applies a selection it clears its tree and adds the paths again, and reports each change back to SNT (`setSelectedPaths` → `trackSelectionOrder`), which may reorder the paths by hash order. In BVB, one test run of two removed the wrong path; SNT's BVV viewer uses the same calls. Worth checking in SNT.
 - Click position: SNT's BVV viewer searches maximum intensity only, near the focal plane first, coarse to fine within 100 ms, with a minimum peak significance. BVB picks as the volume is rendered (maximum intensity, volumetric or surface, with clipping), the volume closest to the viewer, and snaps to the brightest voxel within 3 voxels. Which should SNT use in BVB, and should the BVB options (area, snap, speed) sit in SNT's card? For now SNT's clicks use BVB's defaults (11 px area, snap within 3 voxels, precise), and BVB's "Click in 3D" card stays BVB's own, hidden (decided with Eugene 28 Dec 2026).
