@@ -36,6 +36,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.KeyboardFocusManager;
+import java.awt.Point;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
@@ -78,6 +79,7 @@ import bvb.gui.CanvasSelection;
 import bvb.gui.CenterZoomBVV;
 import bvb.gui.ColorTextOverlayAnimator;
 import bvb.gui.TransformHandlerBVB;
+import bvb.gui.ZoomInUnderCursor;
 import bvb.gui.overlays.TransformModeOverlayRenderer;
 import bvb.gui.ColorTextOverlayAnimator.TextPosition;
 import bvb.shapes.BasicShape;
@@ -112,11 +114,14 @@ public class BVBActions
 
 	final long lRotationDuration = 100;
 	
+	final ZoomInUnderCursor zoomIn;
+	
 	final TransformModeOverlayRenderer transfromModeOverlay = new TransformModeOverlayRenderer();
 	
 	public BVBActions(final BigVolumeBrowser bvb_) 
 	{
 		bvb = bvb_;
+		zoomIn = new ZoomInUnderCursor( bvb );
 		actions = new Actions( new InputTriggerConfig() );
 		behaviours = new Behaviours( new InputTriggerConfig() );
 		installBehaviors();
@@ -139,6 +144,8 @@ public class BVBActions
 	{
 		actions.runnableAction(() -> dummy(), "cycle current", "C" );
 		actions.runnableAction(() -> actionCenterView(), "center view (zoom out)", "C" );
+		actions.runnableAction(() -> actionZoomIn(), "zoom in on the volume under the cursor", "D" );
+		actions.runnableAction(() -> actionUnclipZoom(), "unclip the zoomed region / clipping off", "X" );
 		actions.runnableAction(() -> dummy(), "toggle manual transformation", "T" );
 
 		actions.runnableAction(() -> actionToggleManualTransform(), "toggle manual transformation (BVB)", "T" );
@@ -471,6 +478,27 @@ public class BVBActions
 		}
 	}
 	
+	/** zooms in on the volume under the mouse cursor, see {@link ZoomInUnderCursor} **/
+	public void actionZoomIn()
+	{
+		Component c = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+		//solution for now, to not interfere with typing
+		if(bvb.getInputLock() || c instanceof JTextField)
+			return;
+		final Point mouse = bvb.bvvViewer.getDisplay().getComponent().getMousePosition();
+		if(mouse != null)
+			zoomIn.zoomInAt( mouse );
+	}
+	
+	/** takes the clipping to the zoomed region away, the next time turns all clipping off, see {@link ZoomInUnderCursor} **/
+	public void actionUnclipZoom()
+	{
+		Component c = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+		//solution for now, to not interfere with typing
+		if(!bvb.getInputLock() && !(c instanceof JTextField))
+			zoomIn.unclip();
+	}
+	
 	public void actionToggleVisibility()
 	{
 		if(!bvb.selectedObjects.isAnythingSelected() || bvb.getInputLock())
@@ -525,6 +553,8 @@ public class BVBActions
 		String shortCutInfo ="<html><center><b>Shortcuts:</b></center><br>"
 				+"&nbsp;<b>P</b> - show BVB cards panel<br><br>"
 				+"&nbsp;<b>C</b> - center the view on selected objects<br><br>"
+				+"&nbsp;<b>D</b> - zoom in on the volume under the cursor<br><br>"
+				+"&nbsp;<b>X</b> - unclip the zoomed region (if clipped with D), again: turn all clipping off<br><br>"
 				+"&nbsp;<b>E</b> - select object on canvas<br><br>"
 				+"&nbsp;<b>Shift + E</b> - add object on canvas to selection<br><br>"
 				+"&nbsp;<b>Ctrl + E</b> - toggle object selection on canvas<br><br>"				

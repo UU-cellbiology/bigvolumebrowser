@@ -338,6 +338,15 @@ public class ViewPanel extends JPanel
 		final NumberField nfFocusScreenFraction = new NumberField(4);
 		nfFocusScreenFraction.setText( df3.format( BVBSettings.dFocusScreenFraction ) );
 		
+		final NumberField nfZoomInSize = new NumberField(5);
+		nfZoomInSize.setIntegersOnly(true);
+		nfZoomInSize.setText( Integer.toString( BVBSettings.nZoomInSize ) );
+		nfZoomInSize.setToolTipText( "D zooms in until a region of this size around the voxel under the cursor fills the screen fraction above" );
+		
+		final JCheckBox cbZoomInClip = new JCheckBox();
+		cbZoomInClip.setSelected( BVBSettings.bZoomInClip );
+		cbZoomInClip.setToolTipText( "Clip visible volumes to the region too. X takes this clipping away, X again turns all clipping off" );
+		
 		final JCheckBox cbZoomLoad = new JCheckBox();
 		cbZoomLoad.setSelected(BVBSettings.bFocusOnSourcesOnLoad);		
 		
@@ -433,6 +442,18 @@ public class ViewPanel extends JPanel
 		
 		gbc.gridx = 0;
 		gbc.gridy++;
+		pViewSettings.add(new JLabel("Zoom in under cursor (D), region size (voxels): "), gbc);
+		gbc.gridx++;
+		pViewSettings.add(nfZoomInSize, gbc);
+		
+		gbc.gridx = 0;
+		gbc.gridy++;
+		pViewSettings.add(new JLabel("Clip volumes to the zoomed region (X to unclip): "), gbc);
+		gbc.gridx++;
+		pViewSettings.add(cbZoomInClip, gbc);
+		
+		gbc.gridx = 0;
+		gbc.gridy++;
 		pViewSettings.add(new JLabel("Focus on loaded objects "), gbc);
 		gbc.gridx++;
 		pViewSettings.add(cbZoomLoad, gbc);
@@ -502,6 +523,12 @@ public class ViewPanel extends JPanel
 			
 			BVBSettings.dFocusScreenFraction = Double.parseDouble(nfFocusScreenFraction.getText());
 			Prefs.set("BVB.dFocusScreenFraction",BVBSettings.dFocusScreenFraction);
+			
+			BVBSettings.nZoomInSize = Math.max( 1, Integer.parseInt( nfZoomInSize.getText() ) );
+			Prefs.set("BVB.nZoomInSize", BVBSettings.nZoomInSize);
+			
+			BVBSettings.bZoomInClip = cbZoomInClip.isSelected();
+			Prefs.set("BVB.bZoomInClip", BVBSettings.bZoomInClip);
 					
 			BVBSettings.bLoadPyramidize = cbPyramidize.isSelected();
 			Prefs.set("BVB.bLoadPyramidize", BVBSettings.bLoadPyramidize);

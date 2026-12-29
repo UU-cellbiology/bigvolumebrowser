@@ -56,6 +56,9 @@ public class SkeletonPick
 	/** distance from the click to the centre line on the screen, pixels **/
 	public double distance;
 	
+	/** distance from the click to the drawn outline on the screen, pixels (0 on the shape) **/
+	public double gap;
+	
 	/** true if the click is on the drawn tube, line or node sphere; false if only within the click tolerance **/
 	public boolean onShape;
 	

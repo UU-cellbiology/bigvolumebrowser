@@ -30,6 +30,7 @@ package bvb.picking;
 
 import java.awt.Point;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import net.imglib2.realtransform.AffineTransform3D;
@@ -73,7 +74,7 @@ public class SkeletonPicker
 	/** picks among skeletons at a screen point, with a given projection (the core of picking, without a viewer) **/
 	public SkeletonPick pick(final List< SkeletonShape > skeletons, final double x, final double y, final ScreenProjection projection, final int timePoint)
 	{
-		return pick( skeletons, x, y, projection, timePoint, new Best(), tolerance );
+		return pick( skeletons, x, y, projection, timePoint, new Best( FRONT_FIRST ), tolerance );
 	}
 	
 	/** 
@@ -93,7 +94,7 @@ public class SkeletonPicker
 	 **/
 	public SkeletonPick pickNearest(final List< SkeletonShape > skeletons, final double x, final double y, final ScreenProjection projection, final int timePoint)
 	{
-		return pick( skeletons, x, y, projection, timePoint, new Nearest(), Double.POSITIVE_INFINITY );
+		return pick( skeletons, x, y, projection, timePoint, new Best( NEAREST_FIRST ), Double.POSITIVE_INFINITY );
 	}
 	
 	private SkeletonPick pick(final List< SkeletonShape > skeletons, final double x, final double y, final ScreenProjection projection, 
@@ -119,39 +120,29 @@ public class SkeletonPicker
 		return shape.isVisible() && (shape.getTimePoint() < 0 || shape.getTimePoint() == timePoint);
 	}
 	
-	/** keeps the best hit: hits before near hits, then closest to the viewer, then closest to the click **/
+	/** hits before near hits, then closest to the viewer, then closest to the click **/
+	private static final Comparator< SkeletonPick > FRONT_FIRST = Comparator.comparing( ( SkeletonPick p ) -> !p.onShape )
+			.thenComparingDouble( p -> p.depth ).thenComparingDouble( p -> p.distance );
+	
+	/** hits before near hits, then the smallest gap to the drawn outline, then closest to the viewer **/
+	private static final Comparator< SkeletonPick > NEAREST_FIRST = Comparator.comparing( ( SkeletonPick p ) -> !p.onShape )
+			.thenComparingDouble( p -> p.gap ).thenComparingDouble( p -> p.depth );
+	
+	/** keeps the pick that comes first in an order (of equal ones, the one offered first) **/
 	private static class Best
 	{
+		final Comparator< SkeletonPick > order;
 		SkeletonPick pick;
 		
-		/** gap: pixels between the point and the drawn outline (0 on the shape) **/
-		void offer(final SkeletonPick p, final double gap)
+		Best(final Comparator< SkeletonPick > order)
 		{
-			if(pick == null || p.onShape && !pick.onShape)
-				pick = p;
-			else if(p.onShape == pick.onShape && (p.depth < pick.depth || p.depth == pick.depth && p.distance < pick.distance))
-				pick = p;
+			this.order = order;
 		}
-	}
-	
-	/** keeps the nearest on the screen: hits first, then the smallest gap to the drawn outline, then closest to the viewer **/
-	private static class Nearest extends Best
-	{
-		double gap;
 		
-		@Override
-		void offer(final SkeletonPick p, final double g)
+		void offer(final SkeletonPick p)
 		{
-			if(pick == null || p.onShape && !pick.onShape)
-			{
+			if(pick == null || order.compare( p, pick ) < 0)
 				pick = p;
-				gap = g;
-			}
-			else if(p.onShape == pick.onShape && (g < gap || g == gap && p.depth < pick.depth))
-			{
-				pick = p;
-				gap = g;
-			}
 		}
 	}
 	
@@ -268,9 +259,10 @@ public class SkeletonPicker
 			pick.fraction = segment < 0 ? 0 : fraction;
 			System.arraycopy( world, 0, pick.world, 0, 3 );
 			pick.distance = distance;
+			pick.gap = Math.max( 0, distance - drawn );
 			pick.onShape = distance <= drawn;
 			pick.depth = depth;
-			best.offer( pick, Math.max( 0, distance - drawn ) );
+			best.offer( pick );
 		}
 		
 		private Projected project(final SkeletonData.Branch br)

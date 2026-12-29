@@ -66,6 +66,12 @@ public class BVBSettings
 	
 	public static double dFocusScreenFraction =  Prefs.get("BVB.dFocusScreenFraction", 0.95);
 	
+	/** zoom in on the volume under the cursor (D): size of the region that fills dFocusScreenFraction of the canvas, voxels **/
+	public static int nZoomInSize = (int)Prefs.get( "BVB.nZoomInSize", 150 );
+	
+	/** zoom in on the volume under the cursor (D): clip the visible volumes to that region **/
+	public static boolean bZoomInClip = Prefs.get( "BVB.bZoomInClip", false );
+	
 	public static boolean bLoadPyramidize = Prefs.get( "BVB.bLoadPyramidize", true );
 	
 	public static boolean bShowRandomShader = Prefs.get( "BVB.bShowRandomShader", true ); 

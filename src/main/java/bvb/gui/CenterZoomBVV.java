@@ -28,6 +28,7 @@
  */
 package bvb.gui;
 
+import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -503,6 +504,39 @@ public class CenterZoomBVV
 		boxRayLine[1] = new RealPoint (boxRayPoint);
 		
 		return boxRayLine;
+	}
+	
+	/** the view transform moved so that a point (world coordinates) is in the middle of the canvas, 
+	 *  at the focal plane; zoom and rotation stay **/
+	public static AffineTransform3D getPointCenteredTransform(final BigVolumeBrowser bvb, final AffineTransform3D ini_transform, final double [] world)
+	{
+		final double [] viewerPoint = new double[3];
+		ini_transform.apply( world, viewerPoint );
+		final Component canvas = bvb.bvvViewer.getDisplay().getComponent();
+		final AffineTransform3D transform = ini_transform.copy();
+		transform.translate( 0.5 * canvas.getWidth() - viewerPoint[0], 0.5 * canvas.getHeight() - viewerPoint[1], -viewerPoint[2] );
+		return transform;
+	}
+	
+	/** the view transform with a point (world coordinates) in the middle of the canvas, zoomed in until a region 
+	 *  around it takes this fraction of the canvas. Never zooms out: closer than that, it only centers. Rotation stays **/
+	public static AffineTransform3D getZoomedInTransform(final BigVolumeBrowser bvb, final AffineTransform3D ini_transform, 
+			final double [] world, final RealInterval region, final double zoomFraction)
+	{
+		final AffineTransform3D fitting = getCenteredViewTransform( bvb, ini_transform, region, zoomFraction );
+		final double zoom = Affine3DHelpers.extractScale( fitting, 0 ) / Affine3DHelpers.extractScale( ini_transform, 0 );
+		final AffineTransform3D transform = ini_transform.copy();
+		transform.scale( Math.max( 1.0, zoom ) );
+		return getPointCenteredTransform( bvb, transform, world );
+	}
+	
+	/** moves the view, animated **/
+	public static void animateTo(final BigVolumeBrowser bvb, final AffineTransform3D target)
+	{
+		final AffineTransform3D current = new AffineTransform3D();
+		bvb.bvvViewer.state().getViewerTransform( current );
+		bvb.bvvViewer.setTransformAnimator( 
+				new AnisotropicTransformAnimator3D( current, target, BVBSettings.nTransformAnimationDuration ) );
 	}
 	
 	public static void focusAnimateOnInterval(final BigVolumeBrowser bvb, final RealInterval inInterval, double zoomFraction)

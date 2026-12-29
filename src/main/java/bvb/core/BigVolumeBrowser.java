@@ -1190,6 +1190,42 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		focusOnRealInterval(interval);
 	}
 	
+	/** 
+	 * moves the view (animated) so that a point is in the middle of the canvas, at the focal plane, which the view 
+	 * rotates about; zoom and rotation stay. 
+	 * @param world the point in world coordinates 
+	 **/
+	public void centerViewOn(final double [] world)
+	{
+		CenterZoomBVV.animateTo( this, CenterZoomBVV.getPointCenteredTransform( this, getView(), world ) );
+	}
+	
+	/** 
+	 * moves the view (animated) to a point as {@link #centerViewOn(double[])}, and zooms in until a region around it 
+	 * fills a part of the canvas. Never zooms out: if the view is closer than that, it only centers. Rotation stays.
+	 * @param world the point in world coordinates
+	 * @param region the region in world coordinates, around the point
+	 * @param canvasFraction the part of the canvas the region takes, 0 to 1
+	 **/
+	public void zoomInOn(final double [] world, final RealInterval region, final double canvasFraction)
+	{
+		CenterZoomBVV.animateTo( this, CenterZoomBVV.getZoomedInTransform( this, getView(), world, region, canvasFraction ) );
+	}
+	
+	/** the current view (world to viewer coordinates), a copy **/
+	public AffineTransform3D getView()
+	{
+		final AffineTransform3D view = new AffineTransform3D();
+		bvvViewer.state().getViewerTransform( view );
+		return view;
+	}
+	
+	/** moves to a view (animated), for example one kept from {@link #getView()} **/
+	public void moveToView(final AffineTransform3D view)
+	{
+		CenterZoomBVV.animateTo( this, view );
+	}
+	
 	public void focusOnRealInterval(RealInterval interval)
 	{
 		if(interval != null)
@@ -1219,7 +1255,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		bvvWindowState.saveBvvWindowState();
 		
 		//gather all the spimdata
-		ArrayList<AbstractSpimData<?>> spimDataAll = Collections.list( spimDataToBVVSourceList.keys() );
+		final List<AbstractSpimData<?>> spimDataAll = dataTreeModel.getAllSpimData();
 
 		//save settings
 		updateSpimDataInfo();

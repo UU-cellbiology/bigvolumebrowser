@@ -183,6 +183,21 @@ public class DataTreeModel implements TreeModel
 		return shapesNode;
 	}
 	
+	/** all volume datasets, in the order they are shown **/
+	public List<AbstractSpimData<?>> getAllSpimData()
+	{
+		final List<AbstractSpimData<?>> out = new ArrayList<>();
+		final List<DataTreeNode> topNodes = dataParentChildren.get( rootNode );
+		if(topNodes == null)
+			return out;
+		for(final DataTreeNode node : topNodes)
+		{
+			if(node.spimData != null)
+				out.add( node.spimData );
+		}
+		return out;
+	}
+	
 	/** removes shapes from the tree. Groups left empty are removed too. 
 	 * Returns true if anything was removed. **/
 	public boolean removeShapes(final Collection<? extends BasicShape> shapesToRemove)
