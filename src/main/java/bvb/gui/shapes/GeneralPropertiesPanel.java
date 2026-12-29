@@ -76,6 +76,8 @@ public class GeneralPropertiesPanel extends JPanel
 		
 		String[] sBlending = {"Weight OIT", "Alpha OVER"};
 		cbBlending = new JComboBox< >(sBlending);
+		//ids start with OPAQUE, which is not in the list
+		cbBlending.setSelectedIndex( BVBSettings.transparentAlpha.getId() - 1 );
 		cbBlending.addActionListener( (e)->{
 			updateBlending();				
 			});
@@ -152,6 +154,7 @@ public class GeneralPropertiesPanel extends JPanel
 	void updateBlending()
 	{
 		BVBSettings.transparentAlpha  =  AlphaType.fromId( cbBlending.getSelectedIndex() + 1);
+		Prefs.set( "BVB.transparentAlpha", BVBSettings.transparentAlpha.getId() );
 		if(BVBSettings.transparentAlpha == AlphaType.OIT)
 		{
 			bvb.bvvViewer.addOverlayAnimator( new ColorTextOverlayAnimator( "weighted OIT", 800, TextPosition.BOTTOM_RIGHT, BVBSettings.canvasOverlayColor )  );

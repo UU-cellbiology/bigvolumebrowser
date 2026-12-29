@@ -91,7 +91,7 @@ public class BVBSettings
 	//3D rendering tweaks
 	
 	/** type of transparent shapes rendering **/
-	public static AlphaType transparentAlpha = AlphaType.fromId((int)Prefs.get( "BVB.transparentAlpha",  AlphaType.OIT.ordinal() ));
+	public static AlphaType transparentAlpha = AlphaType.fromId((int)Prefs.get( "BVB.transparentAlpha",  AlphaType.OIT.getId() ));
 	
 	/** wOIT depth decay parameter **/
 	public static float fOITDepthDecay = (float)Prefs.get("BVB.fOITDepthDecay", 0.0);

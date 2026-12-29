@@ -277,18 +277,18 @@ public class SpotsShapeDialog
 			for(int d = 0; d < 3; d++)
 			{
 				bCleanupCols[d] = cbAxes[d].isSelected();
-				Prefs.set( "BigTrace.SpotCleanupAxis"+sAxes[d], bCleanupCols[d]);
+				Prefs.set( "BVB.SpotCleanupAxis"+sAxes[d], bCleanupCols[d]);
 			}
 
 			if(bHasSize)
 			{
 				bCleanupCols[3] = cbSize.isSelected();
-				Prefs.set( "BigTrace.SpotCleanupSize",bCleanupCols[3]);
+				Prefs.set( "BVB.SpotCleanupSize",bCleanupCols[3]);
 			}
 			if(bHasProperty)
 			{
 				bCleanupCols[4] = cbProperty.isSelected();
-				Prefs.set( "BigTrace.SpotCleanupProperty",bCleanupCols[4]);
+				Prefs.set( "BVB.SpotCleanupProperty",bCleanupCols[4]);
 			}			
 			if(dSpotsPercMin > dSpotsPercMax)
 			{
