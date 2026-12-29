@@ -72,4 +72,9 @@ public class ShapeSelectionState
 	{
         listeners.add(l);
     }
+	
+	public void removeShapesSelectionStateListener(Listener l) 
+	{
+        listeners.remove(l);
+    }
 }

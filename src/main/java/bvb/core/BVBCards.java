@@ -111,7 +111,9 @@ public class BVBCards
 	
 	public void setupListeners()
 	{
-		//setup global listeners
+		//setup global listeners (after a restart, instead of those of the closed viewer)
+		if(bvb.selectedObjects != null)
+			bvb.selectedObjects.dispose();
 		bvb.selectedObjects = new SelectedObjects(bvb);
 		
 		panelData.addObjectSelectionListener();

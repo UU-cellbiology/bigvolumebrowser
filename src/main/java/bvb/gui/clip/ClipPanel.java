@@ -201,7 +201,7 @@ public class ClipPanel extends JPanel
 								== ItemEvent.SELECTED ? true : false);
 						bvb.clipBoxes.setVisible( bNewState );
 						BVBSettings.bShowClipBoxes = bNewState;
-						Prefs.get("BVB.bShowClipBoxes", BVBSettings.bShowClipBoxes);
+						Prefs.set("BVB.bShowClipBoxes", BVBSettings.bShowClipBoxes);
 						
 						if(bNewState)
 						{

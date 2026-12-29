@@ -200,9 +200,16 @@ public class PanelData extends JPanel
 			}
 
 		}
-		bvb.bvvViewer.sourceSelection.table.setSelectedSources( selectedSAC );
-		bvb.bvbCards.panelShapes.tableShapes.setSelectedShapes( selectedShapes );
-		bLocked = false;
+		try
+		{
+			bvb.bvvViewer.sourceSelection.table.setSelectedSources( selectedSAC );
+			bvb.bvbCards.panelShapes.tableShapes.setSelectedShapes( selectedShapes );
+		}
+		finally
+		{
+			//also when a selection listener fails, otherwise the tree and the tables stop following each other
+			bLocked = false;
+		}
 	}
 	
 	/** if Sources or Shapes tables selection is changed,

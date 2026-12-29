@@ -34,6 +34,7 @@ import java.awt.Color;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
 import net.imglib2.FinalRealInterval;
 import net.imglib2.RealInterval;
@@ -62,7 +63,9 @@ public class VolumeBBoxes extends AbstractBasicShape
 	
 	private boolean bVisible = false;
 	
-	private volatile boolean bLocked = false;
+	/** the boxes are drawn and updated on different threads. Always released, also after an exception: 
+	 * otherwise the next update would wait forever and freeze the UI **/
+	private final ReentrantLock boxesLock = new ReentrantLock();
 
 	public static final float NOT_SELECTED_WIDTH = 1.5f, SELECTED_WIDTH = 4.0f;
 	
@@ -85,78 +88,74 @@ public class VolumeBBoxes extends AbstractBasicShape
 	@Override
 	public void draw(final GL3 gl, final Matrix4fc pvm, final Matrix4fc vm, final int[] screen_size , final int nTimePoint_, final AlphaType alphaType)
 	{
-		if(bVisible)
+		if(!bVisible)
+			return;
+		
+		boxesLock.lock();
+		try
 		{
-			while(bLocked)
-			{
-				try
+			drawBoxes( gl, pvm, vm, screen_size, alphaType );
+		}
+		finally
+		{
+			boxesLock.unlock();
+		}
+	}
+	
+	private void drawBoxes(final GL3 gl, final Matrix4fc pvm, final Matrix4fc vm, final int[] screen_size, final AlphaType alphaType)
+	{
+		bvvSourceToBox.forEach( (sac, vbox)-> {
+			if(bvb.bvvViewer.state().isSourceVisible( sac ))
+			{					
+				if(vbox != null)
 				{
-					Thread.sleep(5);
-				}
-				catch ( InterruptedException exc )
-				{
-					exc.printStackTrace();
+					if(BVBSettings.bHighlightSelectedBoxes)
+					{
+						final List< Object > selectedObj = this.bvb.selectedObjects.getSelectedObjects();
+						if(selectedObj.contains( bvb.bvvViewer.getConverterSetups().getConverterSetup( sac ) ))
+						{
+							final Color origColor = vbox.getLineColor();
+							vbox.setLineColor( BVBSettings.boxHighlightColor );
+							vbox.setLineThickness( SELECTED_WIDTH );
+							vbox.setAntiAlias( SELECTED_WIDTH );
+							vbox.draw( gl, pvm, vm, screen_size, -1, alphaType);
+							vbox.setAntiAlias(1.5f);
+							vbox.setLineColor(origColor );
+							vbox.setLineThickness( NOT_SELECTED_WIDTH );
+						}
+					}
+
+					vbox.draw( gl, pvm, vm, screen_size, -1, alphaType);
+					
 				}
 			}
-			
-			bLocked = true;			
-
-			bvvSourceToBox.forEach( (sac, vbox)-> {
-				if(bvb.bvvViewer.state().isSourceVisible( sac ))
-				{					
-					if(vbox != null)
-					{
-						if(BVBSettings.bHighlightSelectedBoxes)
-						{
-							final List< Object > selectedObj = this.bvb.selectedObjects.getSelectedObjects();
-							if(selectedObj.contains( bvb.bvvViewer.getConverterSetups().getConverterSetup( sac ) ))
-							{
-								final Color origColor = vbox.getLineColor();
-								vbox.setLineColor( BVBSettings.boxHighlightColor );
-								vbox.setLineThickness( SELECTED_WIDTH );
-								vbox.setAntiAlias( SELECTED_WIDTH );
-								vbox.draw( gl, pvm, vm, screen_size, -1, alphaType);
-								vbox.setAntiAlias(1.5f);
-								vbox.setLineColor(origColor );
-								vbox.setLineThickness( NOT_SELECTED_WIDTH );
-							}
-						}
-
-						vbox.draw( gl, pvm, vm, screen_size, -1, alphaType);
-						
-					}
-				}
-			});
-			
-			shapeToBox.forEach( (sh, vbox)-> {
-				if(sh.isVisible())
-				{					
-					if(vbox != null)
-					{
-						if(BVBSettings.bHighlightSelectedBoxes)
-						{
-							final List< Object > selectedObj = this.bvb.selectedObjects.getSelectedObjects();
-							if(selectedObj.contains( sh ))
-							{
-								final Color origColor = vbox.getLineColor();
-								vbox.setLineColor( BVBSettings.boxHighlightColor );
-								vbox.setLineThickness( SELECTED_WIDTH );
-								vbox.setAntiAlias(  SELECTED_WIDTH );
-								vbox.draw( gl, pvm, vm, screen_size, -1, alphaType);
-								vbox.setAntiAlias(1.5f);
-								vbox.setLineColor(origColor );
-								vbox.setLineThickness( NOT_SELECTED_WIDTH );
-							}
-						}
-						vbox.draw( gl, pvm, vm, screen_size, -1, alphaType);
-						
-					}
-				}
-			});
-
-			bLocked = false;
-		}
+		});
 		
+		shapeToBox.forEach( (sh, vbox)-> {
+			if(sh.isVisible())
+			{					
+				if(vbox != null)
+				{
+					if(BVBSettings.bHighlightSelectedBoxes)
+					{
+						final List< Object > selectedObj = this.bvb.selectedObjects.getSelectedObjects();
+						if(selectedObj.contains( sh ))
+						{
+							final Color origColor = vbox.getLineColor();
+							vbox.setLineColor( BVBSettings.boxHighlightColor );
+							vbox.setLineThickness( SELECTED_WIDTH );
+							vbox.setAntiAlias(  SELECTED_WIDTH );
+							vbox.draw( gl, pvm, vm, screen_size, -1, alphaType);
+							vbox.setAntiAlias(1.5f);
+							vbox.setLineColor(origColor );
+							vbox.setLineThickness( NOT_SELECTED_WIDTH );
+						}
+					}
+					vbox.draw( gl, pvm, vm, screen_size, -1, alphaType);
+					
+				}
+			}
+		});
 	}
 	
 	public void setLineColor(final Color color)
@@ -189,21 +188,21 @@ public class VolumeBBoxes extends AbstractBasicShape
 		bVisible = bVisible_;
 	}
 	
-	public synchronized void updateVolumeBoxes()
+	public void updateVolumeBoxes()
 	{
-		while(bLocked)
+		boxesLock.lock();
+		try
 		{
-			try
-			{
-				Thread.sleep(5);
-			}
-			catch ( InterruptedException exc )
-			{
-				exc.printStackTrace();
-			}
+			refreshVolumeBoxes();
 		}
-		bLocked = true;
-		
+		finally
+		{
+			boxesLock.unlock();
+		}
+	}
+	
+	private void refreshVolumeBoxes()
+	{
 		final int nTimePoint = bvb.bvvViewer.state().getCurrentTimepoint();
 		List< SourceAndConverter< ? > > sacList = bvb.bvvViewer.state().getSources();
 		
@@ -241,14 +240,11 @@ public class VolumeBBoxes extends AbstractBasicShape
 				shapeToBox.remove( sh );
 			}
 		}		
-
-		bLocked = false;
 	}
 	
-	public void updateVolumeBoxSaC(final SourceAndConverter< ? > sac, final int nTimePoint)
+	private void updateVolumeBoxSaC(final SourceAndConverter< ? > sac, final int nTimePoint)
 	{
 		final Source< ? > src = sac.getSpimSource();
-		bLocked = true;
 		if(src.isPresent( nTimePoint ))
 		{
 			final double [] min = src.getSource( nTimePoint, 0 ).minAsDoubleArray();
@@ -282,28 +278,26 @@ public class VolumeBBoxes extends AbstractBasicShape
 		{
 			bvvSourceToBox.remove( sac );					
 		}
-		bLocked = false;
 	}
 	
 	
-	public synchronized void updateClipBoxes()
+	public void updateClipBoxes()
 	{
 		if(!bVisible)
 			return;
-		while(bLocked)
+		boxesLock.lock();
+		try
 		{
-			try
-			{
-				Thread.sleep(5);
-			}
-			catch ( InterruptedException exc )
-			{
-				exc.printStackTrace();
-			}
+			refreshClipBoxes();
 		}
-		bLocked = true;
-		
-		
+		finally
+		{
+			boxesLock.unlock();
+		}
+	}
+	
+	private void refreshClipBoxes()
+	{
 		List< SourceAndConverter< ? > > sacList = bvb.bvvViewer.state().getSources();
 		final int nTimePoint = bvb.bvvViewer.state().getCurrentTimepoint();
 		for(SourceAndConverter< ? > sac : sacList )
@@ -373,8 +367,6 @@ public class VolumeBBoxes extends AbstractBasicShape
 				shapeToBox.remove( sh );
 			}
 		}
-
-		bLocked = false;
 	}
 
 	@Override

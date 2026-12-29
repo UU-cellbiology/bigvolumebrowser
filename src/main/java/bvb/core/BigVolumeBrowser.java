@@ -1146,6 +1146,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			volumeBoxes.updateVolumeBoxes();
 		}
 		volumeBoxes.setVisible( bShow );
+		BVBSettings.bShowVolumeBoxes = bShow;
 		ij.Prefs.set("BVB.bShowVolumeBoxes", bShow);
 		
 		repaintBVV();
@@ -1226,9 +1227,6 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		final ArrayList<BVBShapeCollectionInfo> shapesInfo = BVBShapeCollectionInfo.assembleCurrentShapes(this);
 		shapes.clear();
 		
-		boolean focusStore = BVBSettings.bFocusOnSourcesOnLoad;
-		BVBSettings.bFocusOnSourcesOnLoad = false;
-		
 		//store animation settings
 		final StoryDTO story = new StoryDTO();
         story.keyFrameAnimation = bvbCards.animationPanel.kfAnim.toDTO();
@@ -1253,8 +1251,8 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
         clipBoxes.reload();
         volumeBoxes.reload();
         bgQuad.reload();
-		clipBoxes.setVisible( true );
-		volumeBoxes.setVisible( true);
+		clipBoxes.setVisible( BVBSettings.bShowClipBoxes );
+		volumeBoxes.setVisible( BVBSettings.bShowVolumeBoxes );
 		
 		//creates new SelectedObject inside
 		bvbCards.setupListeners();
@@ -1262,32 +1260,8 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		bvbCards.resetCardsPanels();
 	    bvbCards.installCards();
 		
-		BVBSettings.bFocusOnSourcesOnLoad = focusStore;		
-
-		//put back spimdata
-		for(AbstractSpimData<?> spimData:spimDataAll)
-		{
-			addSpimData(spimData, spimDataToInfo.get( spimData ));
-		}
+		restoreObjects( spimDataAll, shapesInfo );
 		
-		//new GL context for transient skeletons too
-		for(final SkeletonShape shape : transientShapes)
-		{
-			shape.reload();
-		}
-		
-		//put back shapes
-		for(final BVBShapeCollectionInfo shInf: shapesInfo)
-		{
-			//reload shapes
-			for(BasicShape shape : shInf.shapes)
-			{
-				shape.reload();
-			}
-			//add back
-			this.addShapes( shInf.shapes, shInf.collectionDescription );
-			
-		}
 		//restore window location
 		bvvWindowState.restoreBvvWindowState();
 		bvvViewer.timePointListeners().add( this );
@@ -1306,6 +1280,39 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		for(Listener l : listeners)
 			l.bvbRestarted();
 		return true;
+	}
+	
+	/** puts back volumes and shapes after a restart, without selecting them or moving the view **/
+	private void restoreObjects(final List<AbstractSpimData<?>> spimDataAll, final List<BVBShapeCollectionInfo> shapesInfo)
+	{
+		final boolean focusStore = BVBSettings.bFocusOnSourcesOnLoad;
+		BVBSettings.bFocusOnSourcesOnLoad = false;
+		try
+		{
+			for(final AbstractSpimData<?> spimData : spimDataAll)
+			{
+				addSpimData( spimData, spimDataToInfo.get( spimData ) );
+			}
+			
+			//new GL context for transient skeletons too
+			for(final SkeletonShape shape : transientShapes)
+			{
+				shape.reload();
+			}
+			
+			for(final BVBShapeCollectionInfo shInf : shapesInfo)
+			{
+				for(final BasicShape shape : shInf.shapes)
+				{
+					shape.reload();
+				}
+				addShapes( shInf.shapes, shInf.collectionDescription );
+			}
+		}
+		finally
+		{
+			BVBSettings.bFocusOnSourcesOnLoad = focusStore;
+		}
 	}
 	
 	void updateSpimDataInfo()

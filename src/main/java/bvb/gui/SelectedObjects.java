@@ -49,6 +49,8 @@ public class SelectedObjects implements SourceSelectionWindowState.Listener,
 	
 	private final SourceToConverterSetupBimap bimap;
 	
+	private final ShapeSelectionState shapeSelection;
+	
 	private List< ConverterSetup > csList = new ArrayList<>();
 	
 	private List< BasicShape > shList = new ArrayList<>();
@@ -68,8 +70,17 @@ public class SelectedObjects implements SourceSelectionWindowState.Listener,
 		bvb.bvvViewer.sourceSelection.addSourceSelectionStateListener( this );
 		bvb.bvvViewer.sourceGroupSelection.addSourceSelectionStateListener( this );
 		bvb.bvvViewer.sourceSelectionWindowState.addSourceSelectionWindowStateListener( this );	
-		bvb.shapeSelection.addShapesSelectionStateListener( this );
+		shapeSelection = bvb.shapeSelection;
+		shapeSelection.addShapesSelectionStateListener( this );
 		bimap = bvb.bvvViewer.getConverterSetups();
+	}
+	
+	/** Stops following the selection, for a BVB restart: the shapes table outlives the viewer, so without it 
+	 * the panels of the closed viewer would still be updated, for sources that are gone. **/
+	public void dispose()
+	{
+		shapeSelection.removeShapesSelectionStateListener( this );
+		listeners.clear();
 	}
 
 	@Override
