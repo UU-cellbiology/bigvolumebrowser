@@ -28,6 +28,8 @@
  */
 package bvb.io;
 
+import java.util.function.IntPredicate;
+
 import javax.swing.ImageIcon;
 
 import net.imglib2.util.ValuePair;
@@ -60,6 +62,12 @@ public class SpimDataWrapper
 	/** nType 0 - BDV, nType 1 - BioFormats/TIF **/
 	public ValuePair<AbstractSpimData<?>, BVBSpimDataInfo> createSpimDataBDVorBF(String sFilename, final int nType)
 	{
+		return createSpimDataBDVorBF( sFilename, nType, null );
+	}
+	
+	/** askSwapZT: see {@link SpimDataLoader#loadBioFormats(String, IntPredicate)} **/
+	public ValuePair<AbstractSpimData<?>, BVBSpimDataInfo> createSpimDataBDVorBF(String sFilename, final int nType, final IntPredicate askSwapZT)
+	{
 		AbstractSpimData<?> spimData;
 		final ImageIcon spimDataIcon;
 		
@@ -70,7 +78,7 @@ public class SpimDataWrapper
 		}
 		else
 		{
-			spimData = SpimDataLoader.loadBioFormats( sFilename );
+			spimData = SpimDataLoader.loadBioFormats( sFilename, askSwapZT );
 			spimDataIcon = dataTreeModel.getIconBioformats();
 		}
 

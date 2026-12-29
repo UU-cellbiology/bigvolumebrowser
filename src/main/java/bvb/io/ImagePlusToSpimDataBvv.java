@@ -44,6 +44,7 @@ import org.slf4j.LoggerFactory;
 
 import bdv.spimdata.SequenceDescriptionMinimal;
 import bdv.spimdata.SpimDataMinimal;
+import ij.CompositeImage;
 import ij.IJ;
 import ij.ImagePlus;
 import ij.plugin.LutLoader;
@@ -178,6 +179,23 @@ public class ImagePlusToSpimDataBvv {
 				new ViewRegistrations(registrations));
 		
 		return spimData;
+	}
+	
+	/** the same pixels (not copied), look and calibration with Z and T swapped, imp itself is not changed **/
+	public static ImagePlus swapZT(final ImagePlus imp)
+	{
+		final ImagePlus swapped = new ImagePlus( imp.getTitle(), imp.getStack() );
+		swapped.setDimensions( imp.getNChannels(), imp.getNFrames(), imp.getNSlices() );
+		swapped.setCalibration( imp.getCalibration().copy() );
+		if(imp.isComposite())
+		{
+			final CompositeImage composite = new CompositeImage( swapped, imp.getDisplayMode() );
+			composite.copyLuts( imp );
+			return composite;
+		}
+		swapped.setLut( imp.getLuts()[0] );
+		swapped.setDisplayRange( imp.getDisplayRangeMin(), imp.getDisplayRangeMax() );
+		return swapped;
 	}
 	
 	public static AffineTransform3D getMatrixFromImagePlus(ImagePlus imp) 

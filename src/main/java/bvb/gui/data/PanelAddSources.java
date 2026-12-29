@@ -67,6 +67,7 @@ import bvb.core.BVBSettings;
 import bvb.core.BVVSettings;
 import bvb.core.BigVolumeBrowser;
 import bvb.gui.ColorTextOverlayAnimator.TextPosition;
+import bvb.io.ImagePlusToSpimDataBvv;
 import bvb.io.N5OpenDialog;
 import bvb.io.OmeZarrBVB;
 import bvb.io.OmeZarrSelectionDialog;
@@ -228,7 +229,8 @@ public class PanelAddSources extends JPanel
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		executor.submit(() -> {
 			final ValuePair< AbstractSpimData< ? >, BVBSpimDataInfo > spimDataInfo = 
-					bvb.spimDataWrapper.createSpimDataBDVorBF( sPathFilename, nMode[0] );
+					bvb.spimDataWrapper.createSpimDataBDVorBF( sPathFilename, nMode[0], 
+							nFrames -> askSwapZT( new File(sPathFilename).getName(), nFrames ) );
 		    SwingUtilities.invokeLater(() -> 
 		    {
 		    	if(BVBSettings.bShowFileSizeDialog && nMode[0] == 1 )
@@ -426,21 +428,24 @@ public class PanelAddSources extends JPanel
 	
 	public void loadImagePlus()
 	{	
-		final ImagePlus imp;
+		final ImagePlus impFIJI;
 		try
 		{
-			imp = IJ.getImage();
+			impFIJI = IJ.getImage();
 		}
 		catch(RuntimeException exc)
 		{
 			return;
 		}
 		
-		if (imp.getType() != ImagePlus.GRAY8 && imp.getType() != ImagePlus.GRAY16 && imp.getType() != ImagePlus.GRAY32 ) 
+		if (impFIJI.getType() != ImagePlus.GRAY8 && impFIJI.getType() != ImagePlus.GRAY16 && impFIJI.getType() != ImagePlus.GRAY32 ) 
 		{
 		    IJ.error("Only 8-, 16- or 32-bit grayscale images are currently supported.");
 		    return;
 		}
+		final boolean bSwapZT = impFIJI.getNSlices() == 1 && impFIJI.getNFrames() > 1
+				&& askSwapZT( impFIJI.getTitle(), impFIJI.getNFrames() );
+		final ImagePlus imp = bSwapZT ? ImagePlusToSpimDataBvv.swapZT( impFIJI ) : impFIJI;
 		bvb.showOverlayText( "Loading " + imp.getTitle() + ",\nplease wait...", 3000, TextPosition.CENTER );
 
 		ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -457,6 +462,30 @@ public class PanelAddSources extends JPanel
 		});
 		//let the thread end after loading
 		executor.shutdown();
+	}
+	
+	/** asks whether an image with a single z-plane and nFrames time points is a z-stack, 
+	 * returns true to swap Z and T. Can be called from any thread. **/
+	static boolean askSwapZT(final String sName, final int nFrames)
+	{
+		if(!SwingUtilities.isEventDispatchThread())
+		{
+			final boolean [] bSwap = new boolean [1];
+			try
+			{
+				SwingUtilities.invokeAndWait( () -> bSwap[0] = askSwapZT( sName, nFrames ) );
+			}
+			catch ( Exception e )
+			{
+				return false;
+			}
+			return bSwap[0];
+		}
+		final String sMessage = sName + "\nhas a single Z plane and " + nFrames + " time points. It could be a 3D stack.\n\n"
+				+ "Do you want to swap Z and T?";
+		final String[] sOptions = { "Swap Z and T (3D)", "Keep as time series (2D)" };
+		return JOptionPane.showOptionDialog( null, sMessage, "Z stack or time series?", JOptionPane.YES_NO_OPTION, 
+				JOptionPane.QUESTION_MESSAGE, null, sOptions, sOptions[0] ) == JOptionPane.YES_OPTION;
 	}
 	
 	int showXMLsuspectedMessage()

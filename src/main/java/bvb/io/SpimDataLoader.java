@@ -29,6 +29,7 @@
 package bvb.io;
 
 import java.io.IOException;
+import java.util.function.IntPredicate;
 
 import net.imglib2.RandomAccessibleInterval;
 
@@ -85,6 +86,13 @@ public class SpimDataLoader
 	
 	public static AbstractSpimData< ? > loadBioFormats(String imageFileName) 
 	{
+		return loadBioFormats( imageFileName, null );
+	}
+	
+	/** askSwapZT: called if the image has a single z-plane and several time points, with their number. 
+	 * If it returns true, Z and T are swapped (the image opens as a z-stack). Null: they are never swapped. **/
+	public static AbstractSpimData< ? > loadBioFormats(final String imageFileName, final IntPredicate askSwapZT) 
+	{
 		DebugTools.setRootLevel("INFO");
 		
 		//analyze file a bit
@@ -93,6 +101,7 @@ public class SpimDataLoader
 		String[] seriesName = null;
 		
 	    int[] seriesZsize = null;
+	    int[] seriesTsize = null;
 	    int[] seriesBitDepth = null;
 	    
 	    // check if multiple files inside, like LIF
@@ -108,6 +117,7 @@ public class SpimDataLoader
 	    	nSeriesCount = r.getSeriesCount();
 	    	seriesName = new String[nSeriesCount];
 	    	seriesZsize = new int[nSeriesCount];
+	    	seriesTsize = new int[nSeriesCount];
 	    	seriesBitDepth = new int[nSeriesCount];
 
 	    	MetadataRetrieve retrieve = (MetadataRetrieve) r.getMetadataStore();
@@ -115,6 +125,7 @@ public class SpimDataLoader
 	    	{
 	    		r.setSeries(nS);
 	    		seriesZsize[nS] = r.getSizeZ();
+	    		seriesTsize[nS] = r.getSizeT();
 	    		seriesName[nS] = retrieve.getImageName(nS);
 	    		seriesBitDepth[nS] = r.getPixelType();
 	    	}
@@ -181,12 +192,22 @@ public class SpimDataLoader
 
 		if (seriesBitDepth[nOpenSeries] == FormatTools.UINT16 || seriesBitDepth[nOpenSeries] == FormatTools.UINT8 || seriesBitDepth[nOpenSeries] == FormatTools.FLOAT)
 		{
-			OpenerSettings settings = OpenerSettings.BioFormats()
-					.location(imageFileName)
-					.unit("MICROMETER")
-					.setSerie(nOpenSeries)
-					.positionConvention("TOP LEFT")
-					.pyramidize( BVBSettings.bLoadPyramidize );
+			final boolean bSwapZT = askSwapZT != null && seriesZsize[nOpenSeries] == 1 && seriesTsize[nOpenSeries] > 1
+					&& askSwapZT.test( seriesTsize[nOpenSeries] );
+			final OpenerSettings settings;
+			if(bSwapZT)
+			{
+				settings = new SwapZTOpenerSettings( imageFileName, nOpenSeries, "MICROMETER", BVBSettings.bLoadPyramidize );
+			}
+			else
+			{
+				settings = OpenerSettings.BioFormats()
+						.location(imageFileName)
+						.unit("MICROMETER")
+						.setSerie(nOpenSeries)
+						.positionConvention("TOP LEFT")
+						.pyramidize( BVBSettings.bLoadPyramidize );
+			}
 			spimData = (SpimData)OpenersToSpimData.getSpimData(settings);	
 		}
 		else
