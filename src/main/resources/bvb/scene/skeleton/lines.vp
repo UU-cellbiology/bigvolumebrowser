@@ -4,11 +4,15 @@ layout (location = 0) in vec3 p0;
 layout (location = 1) in vec3 p1;
 layout (location = 2) in vec4 c0;
 layout (location = 3) in vec4 c1;
+// the widest spacing (power of two, units of p0) at which this segment is needed
+layout (location = 4) in float lineStep;
 
 uniform mat4 pvm;
 uniform vec2 viewport;
 uniform float thickness;
 uniform float antialias;
+// longest gap between drawn segments, in pixels
+uniform float maxGap;
 
 // position in pixels: x along the segment (0 at the start), y across
 out vec2 vLocal;
@@ -17,6 +21,25 @@ flat out vec4 vC0;
 flat out vec4 vC1;
 flat out vec3 vP0;
 flat out vec3 vP1;
+
+// how many pixels a move of one unit at p takes, in the direction where it is the most
+float pixelsPerUnit( vec4 p )
+{
+	// rows of pvm (GLSL matrices are column first)
+	vec3 rx = vec3( pvm[0].x, pvm[1].x, pvm[2].x );
+	vec3 ry = vec3( pvm[0].y, pvm[1].y, pvm[2].y );
+	vec3 rw = vec3( pvm[0].w, pvm[1].w, pvm[2].w );
+	// derivative of the screen position p.xy / p.w
+	vec3 dx = 0.5 * viewport.x * ( rx - rw * p.x / p.w ) / p.w;
+	vec3 dy = 0.5 * viewport.y * ( ry - rw * p.y / p.w ) / p.w;
+	return max( length( dx ), length( dy ) );
+}
+
+void hide()
+{
+	// out of view
+	gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+}
 
 void main()
 {
@@ -30,12 +53,19 @@ void main()
 	// cut the segment at the near plane (z = -w)
 	float da = a.z + a.w;
 	float db = b.z + b.w;
+	vLocal = vec2( 0.0 );
+	vLen = 0.0;
 	if(da < 0.0 && db < 0.0)
 	{
 		// behind the camera
-		vLocal = vec2( 0.0 );
-		vLen = 0.0;
-		gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+		hide();
+		return;
+	}
+	// Skip segments that are not needed at this zoom. With the step rounded down to a power of two:
+	// step >= roundDown( maxGap in units ) is the same as 2 * step > maxGap in units
+	if(da >= 0.0 && 2.0 * lineStep * pixelsPerUnit( a ) <= maxGap)
+	{
+		hide();
 		return;
 	}
 	if(da < 0.0)
@@ -61,7 +91,7 @@ void main()
 	vec2 n = vec2( -t.y, t.x );
 	
 	// half width with room for the round ends and antialiasing
-	float w = 0.5 * thickness + antialias;
+	float w = 0.5 * ( thickness + antialias );
 	float lx = ( gl_VertexID & 1 ) == 0 ? -w : len + w;
 	float ly = ( gl_VertexID & 2 ) == 0 ? -w : w;
 	vec2 pos = sa + t * lx + n * ly;

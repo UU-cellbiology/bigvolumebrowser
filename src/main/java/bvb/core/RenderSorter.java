@@ -43,6 +43,7 @@ import bvb.shapes.BasicMeshShape;
 import bvb.shapes.BasicShape;
 import bvb.shapes.BasicShape.AlphaType;
 import bvb.shapes.BasicSpots;
+import bvb.shapes.SkeletonShape;
 import bvvpg.core.offscreen.FlexibleFBO;
 import bvvpg.core.offscreen.OffScreenFrameBufferWithDepth;
 import bvvpg.core.render.RenderData;
@@ -59,6 +60,7 @@ public class RenderSorter
 	final ArrayList<BasicShape> shOpaqueMSAA = new ArrayList<>();
 	final ArrayList<BasicShape> shOpaqueRegular = new ArrayList<>();
 	final ArrayList<BasicShape> shOpaqueEDL = new ArrayList<>();
+	final ArrayList<BasicShape> shOpaqueLines = new ArrayList<>();
 	final ArrayList<BasicShape> shTransparentMSAA = new ArrayList<>();
 	final ArrayList<BasicShape> shTransparentRegular = new ArrayList<>();
 	
@@ -132,6 +134,12 @@ public class RenderSorter
 			}			
 			flexibleFBO.unbind( gl, false );
 			flexibleFBO.drawQuadEDL( gl, BVVSettings.fnratio, BVBSettings.fEDLRadius, BVBSettings.fEDLStrength );
+		}
+		
+		//lines go last, so their smooth edges blend with the shapes behind them
+		for(final BasicShape sh : shOpaqueLines)
+		{
+			sh.draw( gl, pvm, vm, screen_size, nTimePoint, AlphaType.OPAQUE );
 		}
 	}
 	
@@ -233,6 +241,12 @@ public class RenderSorter
 		}
 	}
 	
+	/** centre lines smooth their own edges, so they do not need (slow) multisampling **/
+	static boolean isLinesOnly(final BasicShape sh)
+	{
+		return sh instanceof SkeletonShape && ( ( SkeletonShape ) sh ).isLinesOnly();
+	}
+	
 	public void sort()
 	{
 		// shapes can be added or removed from other threads,
@@ -248,6 +262,7 @@ public class RenderSorter
 		shOpaqueMSAA.clear();
 		shOpaqueRegular.clear();
 		shOpaqueEDL.clear();
+		shOpaqueLines.clear();
 		shTransparentMSAA.clear();
 		shTransparentRegular.clear();
 		
@@ -286,7 +301,11 @@ public class RenderSorter
 			//the rest of shapes
 			if(!isEDL)
 			{
-				if(sh instanceof BasicMeshShape )
+				if(isLinesOnly( sh ))
+				{
+					shOpaqueLines.add( sh );
+				}
+				else if(sh instanceof BasicMeshShape )
 				{
 					if(BVBSettings.bMultiSampleMesh)
 					{
@@ -316,7 +335,7 @@ public class RenderSorter
 			final BasicShape sh = shTransparent.get( i );	
 			if(sh instanceof BasicMeshShape )
 			{
-				if(BVBSettings.bMultiSampleMesh)
+				if(BVBSettings.bMultiSampleMesh && !isLinesOnly( sh ))
 				{
 					shTransparentMSAA.add( sh );
 				}

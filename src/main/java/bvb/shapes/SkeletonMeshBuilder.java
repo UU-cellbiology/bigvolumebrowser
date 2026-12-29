@@ -55,6 +55,10 @@ final class SkeletonMeshBuilder
 		/** centre lines: 6 floats (start and end xyz) per segment, or null for tubes **/
 		final float[] lines;
 		
+		/** centre lines: one value per segment, tells which segments can be skipped when zoomed out, 
+		 *  see {@link SkeletonMeshBuilder#lineStep(double, double)}; or null for tubes **/
+		final float[] lineSteps;
+		
 		/** RGBA, 4 bytes per mesh vertex (or per segment end), or null if the skeleton has no colors **/
 		final ByteBuffer colors;
 		
@@ -67,10 +71,11 @@ final class SkeletonMeshBuilder
 		/** which vertices belong to which branch node, to recolor without a rebuild **/
 		final ColorLayout layout;
 		
-		Geometry(final BufferMesh mesh, final float[] lines, final ByteBuffer colors, final RealInterval bounds, final boolean bTransparentNodes, final ColorLayout layout)
+		Geometry(final BufferMesh mesh, final float[] lines, final float[] lineSteps, final ByteBuffer colors, final RealInterval bounds, final boolean bTransparentNodes, final ColorLayout layout)
 		{
 			this.mesh = mesh;
 			this.lines = lines;
+			this.lineSteps = lineSteps;
 			this.colors = colors;
 			this.bounds = bounds;
 			this.bTransparentNodes = bTransparentNodes;
@@ -340,6 +345,31 @@ final class SkeletonMeshBuilder
 		return buildTubes( data, params );
 	}
 	
+	/** step of segments that are never skipped (the first one of each branch) **/
+	static final float ALWAYS_DRAWN = Float.MAX_VALUE;
+	
+	/** 
+	 * Imagine marks along a branch, every 1, 2, 4, 8... (all powers of two, also 1/2, 1/4...) units of length. 
+	 * Returns the widest spacing that has a mark within the segment.
+	 * Drawing only the segments with this value of at least s then leaves gaps shorter than s, 
+	 * for any power of two s, and segments drawn at a wide spacing are also drawn at all finer ones.
+	 * @param start distance of the segment start from the branch start, along the branch
+	 * @param end the same for the segment end
+	 * @return 0 for a segment without length (it can be always skipped)
+	 */
+	static float lineStep(final double start, final double end)
+	{
+		if(!( end > start ))
+			return 0f;
+		//no mark is wider than the distance to the end, no need to go below the segment length
+		double step = Math.scalb( 1.0, Math.getExponent( end ) );
+		while(Math.floor( end / step ) <= Math.floor( start / step ))
+		{
+			step *= 0.5;
+		}
+		return (float) step;
+	}
+	
 	/** 
 	 * Centre lines: one segment between consecutive nodes of each branch 
 	 * (the first one from the parent node), one zero-length segment for a single-node branch. 
@@ -361,6 +391,7 @@ final class SkeletonMeshBuilder
 			throw new IllegalArgumentException("Skeleton is too large (" + nSegs + " segments).");
 		}
 		final float[] lines = new float[(int)nSegs * 6];
+		final float[] steps = new float[(int)nSegs];
 		final double[] min = new double[] {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE};
 		final double[] max = new double[] {-Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
 		int k = 0;
@@ -381,17 +412,26 @@ final class SkeletonMeshBuilder
 					lines[k + d] = (float) run.p[d];
 					lines[k + 3 + d] = (float) run.p[d];
 				}
+				steps[k / 6] = ALWAYS_DRAWN;
 				k += 6;
 			}
 			else
 			{
+				//distance from the start, along the branch
+				double length = 0;
 				for(int i = 0; i < run.n - 1; i++)
 				{
+					double sq = 0;
 					for(int d = 0; d < 3; d++)
 					{
 						lines[k + d] = (float) run.p[i * 3 + d];
 						lines[k + 3 + d] = (float) run.p[( i + 1 ) * 3 + d];
+						final double diff = run.p[( i + 1 ) * 3 + d] - run.p[i * 3 + d];
+						sq += diff * diff;
 					}
+					final double next = length + Math.sqrt( sq );
+					steps[k / 6] = i == 0 ? ALWAYS_DRAWN : lineStep( length, next );
+					length = next;
 					k += 6;
 				}
 			}
@@ -401,7 +441,7 @@ final class SkeletonMeshBuilder
 				: new FinalRealInterval( new double[3], new double[3] );
 		final ColorLayout layout = new ColorLayout( true, 0, 0, (int)nSegs * 2, runs );
 		final Colors colors = fillColors( data, layout, params.defaultARGB );
-		return new Geometry(null, lines, colors == null ? null : colors.rgba, bounds, colors != null && colors.bTransparent, layout);
+		return new Geometry(null, lines, steps, colors == null ? null : colors.rgba, bounds, colors != null && colors.bTransparent, layout);
 	}
 	
 	static Geometry buildTubes(final SkeletonData data, final Params params)
@@ -470,7 +510,7 @@ final class SkeletonMeshBuilder
 				: new FinalRealInterval( new double[3], new double[3] );
 		final ColorLayout layout = new ColorLayout( false, nSides, nSphereVerts, out.nV, runs );
 		final Colors colors = fillColors( data, layout, params.defaultARGB );
-		return new Geometry(mesh, null, colors == null ? null : colors.rgba, bounds, colors != null && colors.bTransparent, layout);
+		return new Geometry(mesh, null, null, colors == null ? null : colors.rgba, bounds, colors != null && colors.bTransparent, layout);
 	}
 	
 	private static Run makeRun(final SkeletonData data, final Branch br, final Params params, final double defaultR)

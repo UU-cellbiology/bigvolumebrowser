@@ -422,6 +422,12 @@ public class SkeletonShape extends MeshShape
 		return params.bLines;
 	}
 	
+	/** drawn as centre lines without node spheres (no lock, it is read on the rendering thread) **/
+	public boolean isLinesOnly()
+	{
+		return params.bLines && !params.bNodes;
+	}
+	
 	@Override
 	public void draw( final GL3 gl, final Matrix4fc pvm, final Matrix4fc vm, final int[] screen_size , final int nTimePoint_, final AlphaType alphaType)
 	{
@@ -432,7 +438,7 @@ public class SkeletonShape extends MeshShape
 		{
 			if(geom.lines != null)
 			{
-				linesRender.setData( geom.lines, geom.colors );
+				linesRender.setData( geom.lines, geom.lineSteps, geom.colors );
 				//drop the tubes
 				visMesh.releaseGPU( gl );
 				visMesh.setMeshData( null, null );

@@ -58,6 +58,8 @@ import net.imglib2.realtransform.AffineTransform3D;
  * Centre lines of a skeleton, all segments in one buffer and one (instanced) draw call.
  * Each segment becomes a screen-facing quad of a fixed width in pixels, 
  * with round antialiased ends (so joins between segments are round too). 
+ * Where nodes are closer than a pixel or so on the screen, only some of the segments are drawn,
+ * enough of them to leave no gaps.
  * Supports per-segment-end colors, clipping, the shape transform and weighted OIT.
  * Data can be set from any thread; GPU work happens in draw (rendering thread).
  */
@@ -67,8 +69,8 @@ public class VisSkeletonLines extends AbstractClipTransformVis
 	
 	private int vao;
 	
-	/** 0 = segment ends (xyz xyz), 1 = colors (RGBA RGBA) **/
-	private final int[] gpuBuffers = new int[2];
+	/** 0 = segment ends (xyz xyz), 1 = colors (RGBA RGBA), 2 = steps **/
+	private final int[] gpuBuffers = new int[3];
 	
 	private boolean bBuffersGenerated = false;
 	
@@ -77,6 +79,9 @@ public class VisSkeletonLines extends AbstractClipTransformVis
 	
 	/** 6 floats per segment **/
 	private volatile float[] segments = null;
+	
+	/** 1 float per segment **/
+	private volatile float[] steps = null;
 	
 	/** 8 bytes per segment, or null **/
 	private volatile ByteBuffer colors = null;
@@ -96,6 +101,10 @@ public class VisSkeletonLines extends AbstractClipTransformVis
 	
 	private final float fAntiAlias = 1.0f;
 	
+	/** Longest gap allowed between the segments that are drawn, as a part of the line width. 
+	 *  Their ends are round, so gaps this short are covered. **/
+	private static final float MAX_GAP = 0.5f;
+	
 	public VisSkeletonLines()
 	{
 		initShader();
@@ -110,19 +119,26 @@ public class VisSkeletonLines extends AbstractClipTransformVis
 	
 	/** 
 	 * @param segments_ 6 floats (start xyz, end xyz) per segment 
+	 * @param steps_ 1 float per segment: at which distance between drawn segments (a power of two, in the units 
+	 * of the segments) it is still needed. The largest float value for segments that are always drawn.
 	 * @param colorsRGBA 4 bytes per segment end (8 per segment), or null 
 	 */
-	public synchronized void setData(final float[] segments_, final ByteBuffer colorsRGBA)
+	public synchronized void setData(final float[] segments_, final float[] steps_, final ByteBuffer colorsRGBA)
 	{
 		if(segments_ == null || segments_.length % 6 != 0)
 		{
 			throw new IllegalArgumentException("Segments must hold 6 floats each.");
+		}
+		if(steps_ == null || steps_.length != segments_.length / 6)
+		{
+			throw new IllegalArgumentException("Steps must hold 1 float per segment.");
 		}
 		if(colorsRGBA != null && colorsRGBA.limit() != segments_.length / 6 * 8)
 		{
 			throw new IllegalArgumentException("Colors must hold 8 bytes per segment.");
 		}
 		segments = segments_;
+		steps = steps_;
 		colors = colorsRGBA;
 		initialized = false;
 	}
@@ -131,6 +147,7 @@ public class VisSkeletonLines extends AbstractClipTransformVis
 	public synchronized void clearData()
 	{
 		segments = null;
+		steps = null;
 		colors = null;
 		initialized = false;
 	}
@@ -207,6 +224,12 @@ public class VisSkeletonLines extends AbstractClipTransformVis
 		gl.glEnableVertexAttribArray( 1 );
 		gl.glVertexAttribDivisor( 1, 1 );
 		
+		gl.glBindBuffer( GL.GL_ARRAY_BUFFER, gpuBuffers[ 2 ] );
+		gl.glBufferData( GL.GL_ARRAY_BUFFER, steps.length * Float.BYTES, FloatBuffer.wrap( steps ), GL.GL_STATIC_DRAW );
+		gl.glVertexAttribPointer( 4, 1, GL_FLOAT, false, Float.BYTES, 0 );
+		gl.glEnableVertexAttribArray( 4 );
+		gl.glVertexAttribDivisor( 4, 1 );
+		
 		if(colors != null)
 		{
 			final ByteBuffer c = colors.duplicate();
@@ -263,6 +286,7 @@ public class VisSkeletonLines extends AbstractClipTransformVis
 		prog.getUniform2f( "viewport" ).set( new Vector2f( sizeVP[2], sizeVP[3] ) );
 		prog.getUniform1f( "thickness" ).set( fLineWidth );
 		prog.getUniform1f( "antialias" ).set( fAntiAlias );
+		prog.getUniform1f( "maxGap" ).set( MAX_GAP * fLineWidth );
 		prog.getUniform4f( "colorMesh" ).set( l_color );
 		prog.getUniform1i( "useColors" ).set( bUseColors && bColorsGPU ? 1 : 0 );
 		

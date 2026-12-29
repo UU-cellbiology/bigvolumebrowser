@@ -103,6 +103,49 @@ public class SkeletonLinesTest
 		assertEquals( 9.0, g.bounds.realMax( 1 ), 0 );
 	}
 	
+	/** segments drawn at a spacing leave no longer gaps, and wide spacings use a part of the segments of the finer ones **/
+	@Test
+	public void testLineSteps()
+	{
+		final int n = 3000;
+		final Random rnd = new Random( 3 );
+		final double[] xyz = new double[n * 3];
+		for(int i = 1; i < n; i++)
+			xyz[i * 3] = xyz[i * 3 - 3] + ( i % 50 == 0 ? 20.0 : 0.6 * rnd.nextDouble() );
+		final SkeletonData data = new SkeletonData();
+		data.addBranch( 1, xyz, null, 0xFF808080, -1, -1, 3 );
+		final Geometry g = SkeletonMeshBuilder.build( data, lines() );
+		final int nSeg = g.lines.length / 6;
+		assertEquals( nSeg, g.lineSteps.length );
+		assertEquals( SkeletonMeshBuilder.ALWAYS_DRAWN, g.lineSteps[0], 0f );
+		int nBefore = nSeg + 1;
+		for(double spacing = 1.0 / 64; spacing < 1000; spacing *= 2)
+		{
+			int nDrawn = 0;
+			float end = 0;
+			for(int s = 0; s < nSeg; s++)
+			{
+				if(g.lineSteps[s] < spacing)
+					continue;
+				assertTrue( g.lines[s * 6] - end <= spacing );
+				end = g.lines[s * 6 + 3];
+				nDrawn++;
+			}
+			assertTrue( g.lines[nSeg * 6 - 3] - end <= spacing );
+			assertTrue( nDrawn <= nBefore );
+			nBefore = nDrawn;
+		}
+		//zoomed out: few are left
+		assertTrue( nBefore < 10 );
+		
+		//no length: never needed
+		assertEquals( 0f, SkeletonMeshBuilder.lineStep( 5, 5 ), 0f );
+		assertEquals( 4f, SkeletonMeshBuilder.lineStep( 3, 5 ), 0f );
+		assertEquals( 0.5f, SkeletonMeshBuilder.lineStep( 4.25, 4.75 ), 0f );
+		//single node: always drawn
+		assertEquals( SkeletonMeshBuilder.ALWAYS_DRAWN, SkeletonMeshBuilder.build( SkeletonRecolorTest.tree(), lines() ).lineSteps[0], 0f );
+	}
+	
 	@Test
 	public void testPerNodeColors()
 	{
