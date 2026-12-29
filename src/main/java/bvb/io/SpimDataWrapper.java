@@ -52,6 +52,8 @@ public class SpimDataWrapper
 	{
 		final AbstractSpimData<?> spimData = ImagePlusToSpimDataBvv.getSpimData( imp );
 		final BVBSpimDataInfo info = new BVBSpimDataInfo(imp.getTitle(), dataTreeModel.getIconFIJI());
+		//brightness and contrast are taken from ImageJ
+		info.bAutoRange = false;
 		return new ValuePair<>(spimData, info);
 	}
 	

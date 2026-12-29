@@ -126,7 +126,7 @@ public class OmeZarrBVB
 		final List< Omero.Channel > omeroChannels = contents.omeroChannels();
 		BdvOmeroDisplay.setTimepoint( contents.omero(), bvb.bvvViewer.state() );
 		BdvOmeroDisplay.apply( omeroChannels, viewerSources, bvb.bvvHandle.getConverterSetups(), bvb.bvvViewer.state() );
-		setBrightnessSliders( omeroChannels, bvvSources );
+		setBrightnessSliders( bvb, omeroChannels, bvvSources );
 	}
 
 	/**
@@ -139,7 +139,7 @@ public class OmeZarrBVB
 	 * both checks matter: a missing min and max read as 0 and 0, and too-narrow
 	 * bounds would undo the range set just before.
 	 */
-	private static void setBrightnessSliders( final List< Omero.Channel > omeroChannels,
+	private static void setBrightnessSliders( final BigVolumeBrowser bvb, final List< Omero.Channel > omeroChannels,
 			final List< BvvStackSource< ? > > bvvSources )
 	{
 		if ( omeroChannels.isEmpty() )
@@ -152,6 +152,7 @@ public class OmeZarrBVB
 			final Omero.Channel.Window window = omeroChannel.window();
 			final BvvStackSource< ? > bvvSource = bvvSources.get( channelNumber );
 			bvvSource.setDisplayRange( window.start(), window.end() );
+			bvb.keepDisplayRange( bvvSource );
 			if ( window.max() > window.min() )
 				bvvSource.setDisplayRangeBounds( Math.min( window.min(), window.start() ), Math.max( window.max(), window.end() ) );
 		}

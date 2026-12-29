@@ -37,7 +37,10 @@ import net.imglib2.realtransform.AffineTransform3D;
 import net.imglib2.type.numeric.ARGBType;
 
 import bdv.tools.transformation.TransformedSource;
+import bdv.util.Bounds;
+import bdv.viewer.ConverterSetups;
 import bdv.viewer.Source;
+import bvvpg.source.converters.ConverterSetupsPG;
 import bvvpg.source.converters.GammaConverterSetup;
 
 public class BVVSourceSettings
@@ -55,11 +58,16 @@ public class BVVSourceSettings
 	
 	double dDispMax = 65535;
 	
+	/** slider ends, null: unknown **/
+	Bounds dispBounds = null;
+	
 	double dDispGamma = 1.0;
 	
 	double dAlphaMin = 0;
 	
 	double dAlphaMax = 65535;
+	
+	Bounds alphaBounds = null;
 	
 	double dAlphaGamma = 1.0;
 	
@@ -98,6 +106,10 @@ public class BVVSourceSettings
 		//bVisible = bvvS..getSources().
 		dDispMin =  convS.getDisplayRangeMin();
 		dDispMax = convS.getDisplayRangeMax();
+		final ConverterSetups setups = bvvS.getBvvHandle().getConverterSetups();
+		dispBounds = setups.getBounds().getBounds( convS );
+		if(setups instanceof ConverterSetupsPG)
+			alphaBounds = (( ConverterSetupsPG )setups).getBoundsAlpha().getBounds( convS );
 		dDispGamma = convS.getDisplayGamma();
 		dAlphaMin = convS.getAlphaRangeMin();
 		dAlphaMax = convS.getAlphaRangeMax();
@@ -128,6 +140,11 @@ public class BVVSourceSettings
 		{
 			bvvS.setLUT( lutICM, sLUTName );
 		}
+		//bounds first, a range outside of them would be cut
+		if(dispBounds != null)
+			bvvS.setDisplayRangeBounds( dispBounds.getMinBound(), dispBounds.getMaxBound() );
+		if(alphaBounds != null)
+			bvvS.setAlphaRangeBounds( alphaBounds.getMinBound(), alphaBounds.getMaxBound() );
 		bvvS.setDisplayRange( dDispMin, dDispMax );
 		bvvS.setDisplayGamma( dDispGamma );
 		//after the display range, which sets the alpha range too

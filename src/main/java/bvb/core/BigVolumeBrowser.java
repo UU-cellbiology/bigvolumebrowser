@@ -59,7 +59,6 @@ import net.imglib2.realtransform.AffineTransform3D;
 import net.imglib2.type.numeric.RealType;
 import net.imglib2.RealInterval;
 import net.imglib2.type.numeric.ARGBType;
-import net.imglib2.type.numeric.integer.UnsignedByteType;
 import net.imglib2.util.ValuePair;
 
 import org.janelia.saalfeldlab.control.mcu.XTouchMiniMCUControlPanel;
@@ -169,6 +168,8 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	
 	/** maps bvv sources to the input data **/
 	private final ConcurrentHashMap < BvvStackSource<?>, AbstractSpimData<?> > bvvSourceToSpimData;
+	
+	private final AutoDisplayRange autoDisplayRange = new AutoDisplayRange( this );
 	
 	/** maps input data to bvv sources **/
 	private final ConcurrentHashMap < AbstractSpimData<?>, List<BvvStackSource<?> >> spimDataToBVVSourceList;
@@ -528,17 +529,7 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	{
 		final AbstractSpimData<?> spimData = RAIToSpimDataBvv.getSpimData( rai );
 		final BVBSpimDataInfo info = new BVBSpimDataInfo(raiName, icon);
-		final ValuePair<AbstractSpimData<?>,List< BvvStackSource< ? > >> out = addSpimData(spimData, info);
-		
-		if(rai.getType() instanceof UnsignedByteType)
-		{
-			for(BvvStackSource< ? > bvvSrc : out.getB())
-			{
-				bvvSrc.setDisplayRange( 0, 255 );
-				bvvSrc.setDisplayRangeBounds( 0, 255 );
-			}
-		}
-		return out;
+		return addSpimData(spimData, info);
 	}
 	
 	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addRAI(final RandomAccessibleInterval<?> rai)
@@ -560,8 +551,10 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	public ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> addLiveTiffStack(final LiveTiffStack live, final String name, final long pollMillis)
 	{
 		live.addFileReadyListener( k -> repaintBVV() );
-		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out =
-				addSpimData(live.getSpimData( name ), new BVBSpimDataInfo(name, dataTreeModel.getIconDataDefault()));
+		final BVBSpimDataInfo info = new BVBSpimDataInfo(name, dataTreeModel.getIconDataDefault());
+		//most of the data is not there yet
+		info.bAutoRange = false;
+		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out = addSpimData(live.getSpimData( name ), info);
 		live.start( pollMillis );
 		return out;
 	}
@@ -583,8 +576,10 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 	{
 		live.addArrivalListener( this::repaintBVV );
 		liveN5Loaders.add( live );
-		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out = 
-				addSpimData(live.getSpimData( channelNames ), new BVBSpimDataInfo(name, dataTreeModel.getIconZarr()));
+		final BVBSpimDataInfo info = new BVBSpimDataInfo(name, dataTreeModel.getIconZarr());
+		//most of the data is not there yet
+		info.bAutoRange = false;
+		final ValuePair<AbstractSpimData<?>, List< BvvStackSource< ? > >> out = addSpimData(live.getSpimData( channelNames ), info);
 		live.start( pollMillis );
 		return out;
 	}
@@ -599,6 +594,10 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 			if(info.sourceSettings.size() != 0)
 			{
 				info.applySourceSettings( out.getB() );
+			}
+			if(info.bAutoRange)
+			{
+				autoDisplayRange.start( spimData, out.getB(), info );
 			}
 			objectHashStorage.addBVVSources( out.getB(), info );
 			SelectLoadedSource selector = new SelectLoadedSource(this, dataNode, out.getB());
@@ -656,6 +655,21 @@ public class BigVolumeBrowser implements PlugIn, TimePointListener
 		}
 
 		return new ValuePair< >( spimData, bvvSources);
+	}
+
+	/** 
+	 * New images without a chosen display range (it is the full one, 0-255 or 0-65535) get one from their values, 
+	 * shortly after they are added. Call this right after adding if the source should keep the full range. 
+	 */
+	public void keepDisplayRange(final BvvStackSource< ? > bvvSource)
+	{
+		autoDisplayRange.keep( bvvSource );
+	}
+	
+	/** false if it was removed (or replaced by a new one after a restart) **/
+	boolean isSourceAdded(final BvvStackSource< ? > bvvSource)
+	{
+		return bvvSourceToSpimData.containsKey( bvvSource );
 	}
 
 	/** applies display range, color and LUT stored as view setup attributes **/

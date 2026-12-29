@@ -44,6 +44,9 @@ public class BVBSpimDataInfo
 	
 	public final ArrayList<BVVSourceSettings> sourceSettings = new ArrayList<>();
 	
+	/** choose the display range from the data, if it is not set (false when it is done, or for data that comes with its range) **/
+	public boolean bAutoRange = true;
+	
 	
 	public BVBSpimDataInfo(final String sourceDescription, final ImageIcon icon)
 	{
