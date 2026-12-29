@@ -656,6 +656,8 @@ public class VisSpots extends AbstractClipTransformVis
 	public void reload()
 	{
 		bRebuildShader = true;
+		// new GL context, old buffers are gone
+		bBuffersGenerated = false;
 		initialized = false;
 	}
 
