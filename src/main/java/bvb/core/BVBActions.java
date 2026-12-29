@@ -554,7 +554,7 @@ public class BVBActions
 				+"&nbsp;<b>P</b> - show BVB cards panel<br><br>"
 				+"&nbsp;<b>C</b> - center the view on selected objects<br><br>"
 				+"&nbsp;<b>D</b> - zoom in on the volume under the cursor<br><br>"
-				+"&nbsp;<b>X</b> - unclip the zoomed region (if clipped with D), again: turn all clipping off<br><br>"
+				+"&nbsp;<b>X</b> - unclip the zoomed region. Again: turn all clipping off<br><br>"
 				+"&nbsp;<b>E</b> - select object on canvas<br><br>"
 				+"&nbsp;<b>Shift + E</b> - add object on canvas to selection<br><br>"
 				+"&nbsp;<b>Ctrl + E</b> - toggle object selection on canvas<br><br>"				

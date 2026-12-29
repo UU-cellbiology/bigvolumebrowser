@@ -442,13 +442,13 @@ public class ViewPanel extends JPanel
 		
 		gbc.gridx = 0;
 		gbc.gridy++;
-		pViewSettings.add(new JLabel("Zoom in under cursor (D), region size (voxels): "), gbc);
+		pViewSettings.add(new JLabel("Zoom box (D) size (voxels): "), gbc);
 		gbc.gridx++;
 		pViewSettings.add(nfZoomInSize, gbc);
 		
 		gbc.gridx = 0;
 		gbc.gridy++;
-		pViewSettings.add(new JLabel("Clip volumes to the zoomed region (X to unclip): "), gbc);
+		pViewSettings.add(new JLabel("Clip volumes on zoom: "), gbc);
 		gbc.gridx++;
 		pViewSettings.add(cbZoomInClip, gbc);
 		
