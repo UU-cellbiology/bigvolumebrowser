@@ -69,6 +69,9 @@ Commits on the branch so far:
 | `bda49b3` | Descriptions of D and X (Eugene), plan update |
 | `a1248ec` | Plan: status table, tracing defaults and a question for Tiago |
 | `3f996fc` | Points for Tiago revised and numbered (Eugene) |
+| `3a80ab0` | Plan: corrected points for Tiago, manual test checklist removed |
+| `5f172e1` | Skeleton lines draw about twice as fast |
+| `7372302` | Display range of new images chosen from their values; ranges and slider ends survive a restart |
 
 Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, pushed up to `f03aef4b`):
 
@@ -190,7 +193,37 @@ SNT changes outside `Bvb`: the 3D tab row and `bvbSNT` field (`SNTUI`), the sync
 | Versions (pom-scijava 45.x; SNT's new viewer uses `bvvpg`) | ✅ | No change needed |
 | Test datasets (small tree with radii, long-range axon, ~100 trees, time-lapse) | 🟡 | Used so far: synthetic neurons (`Example005Skeleton`, a 291k-node SWC), `OP.swc` and `OP_1.traces` (49 paths), a BigTrace export pair (`gaps_example001`, ROIs and interpolated), a BigTrace time-lapse (`time_tracefile`). Still missing: a long-range axon and a ~100-tree scene. |
 | Phase 0 OME-Zarr comparison (SNT stack vs BVB stack) | ⬜ | Feeds into Phase 3b; needs SNT |
-| MouseLight reconstructions test | ⬜ | The missing long-range axon and ~100-tree scene, from Janelia's MouseLight Neuron Browser: whole-brain axons with thousands of nodes each, in Allen CCF µm. Load them two ways: SWC files with BVB's own import (standalone), and through SNT (`io.MouseLightLoader` → `Tree`s → `Bvb`, so the sync path is measured too). Measure: 1, 10, 100 (and, if it holds, ~1,000) neurons; tubes vs lines, node spheres on and off; frame rate while rotating; mesh build and GPU upload time; time of a full sync, of a colour-only sync (selection) and of a one-path edit in a large tree (the whole-skeleton rebuild); memory. Answers the open points on per-branch edits and on the default look (tubes or lines), and whether end caps need to be cheaper. Images are not part of this test: the whole-brain MouseLight imagery is a TIFF octree of tens of TB that BVB cannot read; a later option is one region converted to OME-Zarr, or a Zarr/N5 version if Janelia publishes one (to check). |
+| MouseLight reconstructions test | ✅ (29 Dec 2026) | The missing long-range axon and ~100-tree scene, from Janelia's MouseLight Neuron Browser: whole-brain axons with thousands of nodes each, in Allen CCF µm. Load them two ways: SWC files with BVB's own import (standalone), and through SNT (`io.MouseLightLoader` → `Tree`s → `Bvb`, so the sync path is measured too). Measure: 1, 10, 100 (and, if it holds, ~1,000) neurons; tubes vs lines, node spheres on and off; frame rate while rotating; mesh build and GPU upload time; time of a full sync, of a colour-only sync (selection) and of a one-path edit in a large tree (the whole-skeleton rebuild); memory. Answers the open points on per-branch edits and on the default look (tubes or lines), and whether end caps need to be cheaper. **Done** with 96 real neurons and with copies of the four that SNT ships; results below, with a first try of remote volumes. |
+
+**MouseLight test, results** (29 Dec 2026). The real neurons are AA0005–AA0100 from Janelia's server: 250–54,193 nodes each, median 3,830. The other scenes are copies of AA0001–AA0004, spread over a brain-sized volume. These four are small (330–2,685 nodes), so a second set has five times the nodes (interpolated). Laptop with Intel Iris Xe graphics, canvas 1100 × 913, rotating the whole scene, no volume loaded. Frame rates varied between runs (an empty scene gave 35–109 frames/s), so only large differences count.
+
+| Scene | Nodes | Tubes | Lines | GPU memory, tubes / lines | Add all to BVB |
+|---|---|---|---|---|---|
+| 10 neurons | 13k | 83 frames/s | 58 frames/s | 10 / under 1 MB | 0.2 s |
+| 100 neurons | 112k | 38 | 35 | 96 / 4 MB | 0.8 s |
+| 100 neurons, 5× nodes | 513k | 28 | 13 | 262 / 16 MB | 0.9 s |
+| 1,000 neurons | 1.1M | 10 | 6 | 958 / 36 MB | 5.2 s |
+| **96 real neurons** (AA0005–AA0100) | 661k | 27 | 11 | 475 / 21 MB | 1.3 s |
+
+| Sync from SNT | 100 copies, 112k nodes | 100 copies, 562k nodes | 96 real neurons, 661k nodes |
+|---|---|---|---|
+| First sync | 0.56 s | 1.1 s | 1.1 s |
+| Nothing changed | 10 ms | 29 ms | 43 ms |
+| One node moved in the largest neuron (2,685 / 13,421 / 54,193 nodes) | 16 ms | 33 ms | 59 ms |
+| One path selected | 9 ms | 29 ms | 34 ms |
+| All paths selected or deselected | 16 ms | 52 ms | 43 ms |
+
+- **Whole-skeleton rebuilds are fast enough:** rebuilding the edited neuron takes 3–14 ms, and 25 ms for the largest real one (54,193 nodes). Per-branch edits are not needed for scenes of this size.
+- **Tubes are almost invisible at whole-brain zoom:** the axons have radii of 0.5–1 µm, far below a pixel there. Lines show them well, so lines suit large reconstructions better.
+- **Lines were slower to draw than tubes, now they take half the time and are about as fast** (29 Dec 2026, `5f172e1`). The time went into filling pixels: each segment was drawn at least 4 × 4 pixels large, however short it is on the screen, and with multisampling. The table above is from before the change. The 96 real neurons at whole-brain zoom, time per frame: 83 ms before; 60 ms without multisampling (lines smooth their own edges, so they are drawn without it now, after the other shapes); 50 ms with quads that fit the line; 40 ms (25 frames/s) with skipped segments. Of that, about 16 ms are spent even with the neurons out of view.
+  - Skipping: each segment stores the widest power-of-two spacing at which it is still needed (`SkeletonMeshBuilder.lineStep`), and the vertex shader drops it when the spacing on the screen is below half the line width. Gaps stay covered by the round line ends; pictures with and without skipping differ by 0.2% on average.
+  - Look: lines have their full width now (they looked thinner, with darker edges, with multisampling). Thick lines with dense nodes no longer break up, transparent ones keep their colour, and edges over tubes have no dark rim.
+  - Lines with node spheres still use multisampling (for the spheres), with the shorter quads and skipping.
+- **Remote volumes** (29 Dec 2026), read over https without changes to BVB:
+  - The Allen CCFv3 mouse brain template (OME-Zarr 0.6, 32-bit float, 10 and 25 µm levels) opens with `openData(url)` in about 6 s, and its blocks finish loading in about 20 s: `https://allen-atlas-assets.s3.amazonaws.com/templates/allen-adult-mouse-stpt-template/2020/template.ome.zarr`. The real neurons fit in it (99.6% of the checked nodes are inside the brain) after converting mm to µm and swapping x and z.
+  - It opened **black**: BVB set the display range to 0–65535, the values in its middle slice go up to 285. **Fixed** (29 Dec 2026, `7372302`): images without a chosen display range (8-bit, 16-bit and float) get it from the data (`AutoDisplayRange`, `DisplayRangeEstimator`: the coarsest level, for large images only the central part of the middle slice, without the darkest and brightest 0.1%). It is read in the background, for the template the range (0–273) is there about 10 s after opening. "Not chosen" means the full range, 0–255 or 0–65535; Bio-Formats writes 0–255 for every file, so 16-bit files opened far too bright before. Ranges from ImageJ windows, OME-Zarr channel settings, a host or the user stay; a host that wants the full range calls `keepDisplayRange(source)`. Tiles of one channel share a range. Live data (still being written) is left as it is. Opacity and slider ends follow, and a BVB restart keeps them (ranges below 0 or above 65535 were cut before).
+  - MouseLight's own images are TIFF and KTX, which BVB cannot stream. The exception is brain 2018-08-01, which has an N5 with the fluorescence around its traced neurons (33792 × 25600 × 13312 voxels, 2 channels, one resolution level, no voxel size inside): `https://janelia-mouselight-imagery.s3.amazonaws.com/carveouts/2018-08-01/fluorescence-near-consensus.n5`. A test program read 768 × 768 × 256 voxels around the soma of G-002 in 59 s and showed them in BVB with its trace. Not tested: opening the whole N5 with `openData`; with a single level it cannot show the whole brain.
+- Node spheres cost little. Tubes take about 0.5 GB of Java memory for 100 neurons with 513k nodes, 1.5 GB for 1,000 neurons.
 
 ## Phase 1: skeleton data model and import (standalone BVB)
 
@@ -221,7 +254,7 @@ SNT changes outside `Bvb`: the 3D tab row and `bvbSNT` field (`SNTUI`), the sync
 | Clipping, shape transform, OIT, timepoints | ✅ | Come from `MeshShape` / `VisMesh`; the line and node renderers copy the mesh's clip and transform settings every frame |
 | Large coordinates (about 20,000–40,000 µm) | ✅ | Tested. Positions are computed in double precision and uploaded as floats. |
 
-**Performance so far** (synthetic 10k branches, 200k nodes): tubes build in about 140–230 ms and take 2.5M vertices (143 MB); about a third of those vertices are spheres, so cheaper end caps would help. Lines build in about 30–40 ms and take 6.4 MB, so they are the fallback for very large scenes. Not yet measured with a real MouseLight axon or a scene of about 100 real trees.
+**Performance so far** (synthetic 10k branches, 200k nodes): tubes build in about 140–230 ms and take 2.5M vertices (143 MB); about a third of those vertices are spheres, so cheaper end caps would help. Lines build in about 30–40 ms and take 6.4 MB, so they are the fallback for very large scenes. Real neurons: see the MouseLight test in Phase 0.
 
 **Done when:** the large-axon and 100-tree scenes stay interactive in tube mode and look right against the volume. **Not yet measured.** Lines mode and node spheres can be switched in the Skeleton tab.
 
@@ -278,7 +311,7 @@ BVB opens and displays the image; SNT reads the same pixels for tracing.
 | Pixel accessor | ✅ | `getSourceRAI(src, t, level)` (non-volatile: reading waits for the data), `getSourceTransform(src, t, level)` (voxel to world, includes calibration and BVB's Transform card), `getVoxelSize`, `getNumLevels`, `getSpimSource`. Example: `Example009OpenData` copies a 65³ region around a world point (BDV example: 200 ms). |
 | One cache | ✅ (chunked formats) | For OME-Zarr, N5 and BDV HDF5 the accessor reads through the same memory cache the viewer streams from (second read of a 128×128×64 region: 168 → 43 ms). Images that are not chunked (TIF through Bio-Formats, or sources SNT passes in that are not cell images) get a second cache of their own in BVB. |
 | SNT passing a `SpimData` or sources | ✅ (existing) | `addSpimData`, `addSourcesList`. Same cache only if they are cell images of a type BVV shows. Used by Phase 5a: SNT's own image goes through `addImagePlus`, stream-mode sources through `addSourcesList` (shared, so one cache). |
-| Tests | ✅ | `DataOpenerTest` writes small OME-Zarr and N5 files and checks the image is found, pixels and transforms (all levels exist, coarser levels have bigger voxels), the several-images error and bad locations. Checked in the app: OME-Zarr (zarr-java), N5, TIF, `file:` URI and the BDV example all open and give the right pixels and world coordinates. Remote (http/s3) data not tested. |
+| Tests | ✅ | `DataOpenerTest` writes small OME-Zarr and N5 files and checks the image is found, pixels and transforms (all levels exist, coarser levels have bigger voxels), the several-images error and bad locations. Checked in the app: OME-Zarr (zarr-java), N5, TIF, `file:` URI and the BDV example all open and give the right pixels and world coordinates. Remote: an OME-Zarr over https opens (see the MouseLight test in Phase 0); `s3://` addresses not tested. |
 | Phase 0 comparison (same OME-Zarr in SNT's and BVB's stacks) | ⬜ | Needs SNT |
 
 Fixed on the way: OME-Zarr without a name in its metadata showed an empty name in the data tree; it now gets its folder name.
@@ -415,7 +448,7 @@ What is done is in the table at the top and in the phase sections.
 
 1. **Last tries by hand** (finishes Phase 5b): the zoom when a path starts, and whether going back to the overview suits tracing many short branches; D and X in BVB, with and without clipping; a BVB restart with a clipped and moved volume and some spots.
 2. **Share with Tiago** (both branches are pushed): Tiago tests the current versions, and we go through the open points below (especially `BvbTracer` vs refactoring `AbstractTracer`). Then a BVB release and update site, which SNT needs to pin; the docs; a pull request to SNT; an SNT release and update site. The Eclipse fix (`32a40b4a`) and the three fixes in SNT's shared code (`6f2bb8b4`, `92b5ffd0`, `a625067e`) can go as small pull requests of their own before that.
-3. **MouseLight reconstructions test** (Phase 0): the long-range axon and ~100-tree scene, standalone and through SNT's viewer (see the Phase 0 row for what to measure). Answers whether whole-skeleton rebuilds and tube end caps are fast enough.
+3. **MouseLight reconstructions test** (Phase 0): ✅ done. Follow-ups: ✅ faster lines, ✅ a display range that fits the image (both 29 Dec 2026).
 4. **SNT data locked in BVB** (Phase 4 row): host-owned flag, Transform and Remove disabled, SNT's icon in the data tree.
 5. **Rest of Phase 3** when sync speed asks for it: per-branch edits without a full rebuild, `setBranchVisible`, `setHighlighted`.
 6. **Small checks**: other code that sizes by the viewer panel instead of the canvas (the rotation centre in `BVBActions`, `CenterZoomBVV.getCenteredViewTransform`, `VisQuadBG`; the new zoom and centering use the canvas); slow segments on a TIFF in stream mode (median 2.2 s, against 0.3 s in image mode): as slow with BVV as the viewer (tested by hand 29 Dec 2026), so the viewer is not the cause; SNT's 0–0 image statistics in stream mode are the next thing to look at.
