@@ -387,7 +387,7 @@ public class PanelAddSources extends JPanel
 		JOptionPane.showOptionDialog(null, pOMEZarrJavaInfo, "OME-Zarr opening library", 
 				JOptionPane.PLAIN_MESSAGE, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
 		BVBSettings.bShowInformAboutOMEZarrJava = !cbShowAgain.isSelected();
-		Prefs.get( "BVB.bShowInformAboutOMEZarrJava", BVBSettings.bShowInformAboutOMEZarrJava );
+		Prefs.set( "BVB.bShowInformAboutOMEZarrJava", BVBSettings.bShowInformAboutOMEZarrJava );
 	}
 	
 	String showOMEZarrBackendSelectionDialog()
@@ -565,7 +565,7 @@ public class PanelAddSources extends JPanel
 			JOptionPane.showOptionDialog(null, pWarning, "Loading large file warning", 
 					JOptionPane.PLAIN_MESSAGE, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
 			BVBSettings.bShowFileSizeDialog = !cbShowAgain.isSelected();
-			Prefs.get( "BVB.bShowFileSizeDialog", BVBSettings.bShowFileSizeDialog );
+			Prefs.set( "BVB.bShowFileSizeDialog", BVBSettings.bShowFileSizeDialog );
 		}
 	}
 	

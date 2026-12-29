@@ -542,6 +542,6 @@ public class AnimationPanelDialogs
 		
 		
 		aPanel.bShowAnimationWarning = !cbShowAgain.isSelected();
-		Prefs.get( "BVB.bShowAnimationWarning", aPanel.bShowAnimationWarning );
+		Prefs.set( "BVB.bShowAnimationWarning", aPanel.bShowAnimationWarning );
 	}
 }
