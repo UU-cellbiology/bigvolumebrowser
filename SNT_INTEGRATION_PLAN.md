@@ -1,6 +1,6 @@
 # SNT ↔ BVB integration: plan and status
 
-Updated 29 Dec 2026. Based on the 24 Nov 2026 draft, with Tiago's answers.
+Updated 30 Dec 2026. Based on the 24 Nov 2026 draft, with Tiago's answers.
 
 | Phase | Status |
 |---|---|
@@ -12,9 +12,9 @@ Updated 29 Dec 2026. Based on the 24 Nov 2026 draft, with Tiago's answers.
 | 5a. BVB viewer in SNT | ✅ |
 | 5b. Tracing in BVB | ✅, tested by hand (29 Dec 2026) |
 | 5c. BVB as SNT's stream viewer | ✅ built; the design is to be agreed with Tiago |
-| 6. Integration and polish | ⬜, except keyframe animation of skeletons |
+| 6. Integration and polish | 🟡 keyframe animation of skeletons done; atlas meshes, docs and examples not started |
 
-**Where the code is:** BVB branch `SNTintegration`, SNT fork branch `BVBintegration` (`ekatrukha/SNT`). Pushed (29 Dec 2026): BVB up to `3a80ab0`, SNT up to `f03aef4b`. Local: SNT's `f6fa58fd` (double-click, Space, tubes or lines); BVB's `5f172e1` (faster lines), `7372302` (display range) and the plan updates after them.
+**Where the code is:** BVB branch `SNTintegration`, SNT fork branch `BVBintegration` (`ekatrukha/SNT`). Pushed (30 Dec 2026): BVB up to `ed1bd8d`, SNT up to `f6fa58fd`. Local: SNT's `5eeb59a6` (faster A* search) and BVB's last plan updates.
 
 **Next:** push both and share with Tiago (see "Suggested next steps").
 
@@ -72,8 +72,12 @@ Commits on the branch so far:
 | `3a80ab0` | Plan: corrected points for Tiago, manual test checklist removed |
 | `5f172e1` | Skeleton lines draw about twice as fast |
 | `7372302` | Display range of new images chosen from their values; ranges and slider ends survive a restart |
+| `9457a09`, `3a44d46`, `22199ae`, `dfee594`, `ef6afb6`, `5ef0caa`, `01d29df` | Plan updates (MouseLight test, status, clearer points for Tiago, tracing speed) |
+| `368a8da` | Ask to swap Z and T for images with a single Z plane and many time points (Bio-Formats files and Fiji images) |
+| `c530461` | "Do not show this message again" is remembered (three messages) |
+| `ed1bd8d` | Spot cleanup choices and transparency blending are remembered |
 
-Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, pushed up to `f03aef4b`):
+Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegration`, pushed up to `f6fa58fd`):
 
 | Commit | What |
 |---|---|
@@ -104,6 +108,7 @@ Commits in the local SNT fork (`/home/eugene/workspace/SNT`, branch `BVBintegrat
 | `6d1538cc` | Settings button in the SNT card, the trace box, zoom when a path starts; small improvements from the manual test: cards, gamma, tracing spots, sources current after a BVB restart |
 | `f03aef4b` | Tracing defaults: center When Needed, clip to the trace region, zoom to it when a path starts |
 | `f6fa58fd` | Double-click adds a segment and finishes, Space starts with interactive tracing, paths as tubes or lines |
+| `5eeb59a6` | Shared code: A* search 16–19% faster, same paths; worth sending upstream on its own |
 
 Related release: bvv-playground 0.6.6 (its range slider called a FlatLaf method whose signature changed in 3.8).
 
@@ -443,6 +448,8 @@ Remaining from the original outline:
 - SNT (in the fork, `32a40b4a`): two lines Eclipse's compiler rejects.
 - Slow tracing on a TIFF in stream mode (30 Dec 2026): not caused by stream mode. The first comparison (2.2 s against 0.3 s per segment) used different clicks: the same 12 segments take 0.7 s in both modes, with the same paths, and 0.8 s with BVB or BVV open (10 of them). The 0–0 image statistics don't matter either: by default SNT computes them around each segment. SNT's A* search looked up the node storage of a z-plane for every neighbour of every voxel; now once per plane, which makes it 16–19% faster with the same paths (SNT, `5eeb59a6`).
 - 16-bit and float files opened with Bio-Formats were far too bright, it writes the display range 0–255 for every file; and a BVB restart cut display ranges to 0–65535 (`7372302`).
+- Z stacks without metadata open as time series (e.g. MouseLight's overview TIFFs). When a Bio-Formats file or the current Fiji image has one Z plane and several time points, BVB now asks whether to swap Z and T. Only in BVB's window: opening images from code (SNT too) never asks (`368a8da`).
+- Settings that BVB forgot after a restart: "Do not show this message again" (large files, OME-Zarr library, animation) (`c530461`), the spot cleanup choices and the transparency blending (`ed1bd8d`).
 - Not fixed: the WRL options dialog is opened from a background thread.
 - Not fixed: a BVB restart right after adding an image prints a `NullPointerException` (`PanelData.selectObjects`, the entry it wants to select is gone). The image is fine.
 
@@ -450,14 +457,14 @@ Remaining from the original outline:
 
 What is done is in the table at the top and in the phase sections.
 
-1. **Share with Tiago** (push both branches first, BVB before SNT): Tiago tests the current versions, and we go through the open points below (especially `BvbTracer` vs refactoring `AbstractTracer`). Then a BVB release and update site, which SNT needs to pin; the docs; a pull request to SNT; an SNT release and update site. The Eclipse fix (`32a40b4a`) and the three fixes in SNT's shared code (`6f2bb8b4`, `92b5ffd0`, `a625067e`) can go as small pull requests of their own before that.
+1. **Share with Tiago** (push both branches first, BVB before SNT): Tiago tests the current versions, and we go through the open points below (especially `BvbTracer` vs refactoring `AbstractTracer`). Then a BVB release and update site, which SNT needs to pin; the docs; a pull request to SNT; an SNT release and update site. The Eclipse fix (`32a40b4a`) and the four changes in SNT's shared code (`6f2bb8b4`, `92b5ffd0`, `a625067e`, `5eeb59a6`) can go as small pull requests of their own before that.
 2. **SNT data locked in BVB** (Phase 4 row): host-owned flag, Transform and Remove disabled, SNT's icon in the data tree. The Transform part waits for Tiago's answer (point 5).
 3. **Small checks**:
    - other code that sizes by the viewer panel instead of the canvas (the rotation centre in `BVBActions`, `CenterZoomBVV.getCenteredViewTransform`, `VisQuadBG`; the new zoom and centering use the canvas);
    - the display range of an OME-Zarr with its own channel settings (they should be kept, not tested), and `s3://` addresses in BVB alone;
    - the same OME-Zarr in SNT's and BVB's image stacks (Phase 0 and 3b).
 
-Done since the last version of this list: the MouseLight test, with faster lines and a display range that fits the image; the last tests by hand (Eugene, 29 Dec 2026): the zoom when a path starts, D and X, a restart, the lines and the brightness of new images. Per-branch edits, `setBranchVisible` and `setHighlighted` (rest of Phase 3) wait until sync speed asks for them.
+Done since the last version of this list: the slow tracing on a TIFF (not caused by stream mode; the search is a bit faster now), the question to swap Z and T, and settings that were forgotten (30 Dec 2026). Before that: the MouseLight test, with faster lines and a display range that fits the image; the last tests by hand (Eugene, 29 Dec 2026): the zoom when a path starts, D and X, a restart, the lines and the brightness of new images. Per-branch edits, `setBranchVisible` and `setHighlighted` (rest of Phase 3) wait until sync speed asks for them.
 
 **Later, optional:** colour by type or value (Phase 2.4, and the per-node value in Phase 1): LUT, min/max and gamma, for tubes, lines and nodes. Decided 18 Dec 2026 to leave it for much later; SNT can already colour paths itself and send ARGB. "Shape removed by the user" event: waits until BVB lets the user remove shapes. Phase 6 (atlas meshes, the old `bvv.core` viewer, docs and example scripts).
 
@@ -498,7 +505,7 @@ Done since the last version of this list: the MouseLight test, with faster lines
 11) SNT API changes in the fork, to approve: `BookmarkManager.Marker`, `getMarkers()` and `add/removeChangeListener` (its `Bookmark` class is package-private); BVB synced from `updateTracingViewers` as well as `updateNonTracingViewers` (selections and display options only come through the first).
 12) "Only selected paths": BVB respects it, like SNT's canvas and the legacy 3D viewer, but SNT's BVV viewer does not. Intended?
 13) Tracing in BVB is a new class, `BvbTracer` (about 960 lines, plus helper classes), rather than a reuse of `AbstractTracer` (which needs `Bvv` overlay types; the outline proposed interfaces for them). It repeats the click → segment → finish logic, and now also forks at a point on a segment, "continue extending", Enter/Esc, the G keys, the Space tap and hold and a right-click menu (`BvbMenu`), but not live plausibility checks or Edit Mode. Does Tiago prefer the refactor, so both viewers share one tracer?
-14) Fixes in SNT's shared code, found through BVB and worth sending upstream, each its own commit (`6f2bb8b4`, `92b5ffd0`, `a625067e`):  
+14) Changes in SNT's shared code, found through BVB and worth sending upstream, each its own commit (`6f2bb8b4`, `92b5ffd0`, `a625067e`, `5eeb59a6`):  
     A) `ImgUtils.impToRealRai5d` swapped Z and T for single-channel time-lapses (`Views.permute` where the axis has to be moved), which affects tracing on such images without BVB too;  
     B) `PathManagerUI.setSelectedPaths` cleared the selection first, which erased the order Alt+G needs;  
     C) `SNT.runHeadlessTrace` reported a cancelled search as an error.  
